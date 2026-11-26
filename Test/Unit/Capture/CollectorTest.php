@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Centraliza\Connector\Test\Unit\Capture;
 
 use Centraliza\Connector\Capture\Collector;
+use Centraliza\Connector\Capture\RequestEnd;
 use Centraliza\Connector\Core\Model\ConnectionEvent;
 use Centraliza\Connector\Core\Model\EventVerb;
 use Centraliza\Connector\Core\Port\ClockInterface;
 use Centraliza\Connector\Core\Port\EventPublisherInterface;
 use Centraliza\Connector\Core\Port\IdGeneratorInterface;
 use Centraliza\Connector\Core\Port\SettingsInterface;
+use Centraliza\Connector\Core\Port\TrafficRecorderInterface;
 use Centraliza\Connector\Core\Port\TransactionStateInterface;
 use Centraliza\Connector\Core\Stream\StreamRegistry;
 use PHPUnit\Framework\TestCase;
@@ -27,6 +29,20 @@ class CollectorTest extends TestCase
     private bool $enabled = true;
 
     private bool $publisherFails = false;
+
+    /** A web request holds the committed changes until it ends; the other tests run as CLI. */
+    private bool $webRequest = false;
+
+    private int $now = 1794571200;
+
+    /** @var list<callable> */
+    private array $onEnd = [];
+
+    /** @var list<array{0: string, 1: string}> idempotency key and lane of each capture on the traffic page */
+    private array $captured = [];
+
+    /** @var list<array{0: string, 1: string}> type and reason of each change that could not be queued */
+    private array $lost = [];
 
     public function testOutsideATransactionTheEventGoesOutAtOnce(): void
     {
@@ -156,6 +172,150 @@ class CollectorTest extends TestCase
         self::assertSame([], $this->published, 'a failed flush is not replayed by the next commit');
     }
 
+    public function testInAWebRequestCommittedChangesWaitForTheEndOfTheRequest(): void
+    {
+        $this->webRequest = true;
+        $collector = $this->collector();
+        $this->inTransaction = true;
+        // The checkout saves the order once per step, each step in its own transaction.
+        $collector->record('stock', EventVerb::Created, ['sku' => 'A', 'source_code' => 'default']);
+        $collector->flush();
+        $collector->record('stock', EventVerb::Updated, ['sku' => 'A', 'source_code' => 'default']);
+        $collector->flush();
+        $collector->record('products', EventVerb::Updated, ['sku' => 'B']);
+        $collector->flush();
+        $collector->record('stock', EventVerb::Updated, ['sku' => 'A', 'source_code' => 'default']);
+        $collector->flush();
+
+        self::assertSame([], $this->published, 'nothing goes out before the request ends');
+        $this->endRequest();
+
+        self::assertCount(2, $this->published);
+        self::assertSame('stock.created', $this->published[0][1]->type(), 'created, whatever was saved after it');
+        self::assertSame('products.updated', $this->published[1][1]->type());
+    }
+
+    public function testInAWebRequestAChangeOutsideATransactionAlsoWaits(): void
+    {
+        $this->webRequest = true;
+        $collector = $this->collector();
+        $collector->record('products', EventVerb::Updated, ['sku' => 'A']);
+        $collector->record('products', EventVerb::Updated, ['sku' => 'A']);
+
+        self::assertSame([], $this->published);
+        $this->endRequest();
+
+        self::assertCount(1, $this->published);
+    }
+
+    public function testInAWebRequestTheEventCarriesTheTimeOfTheFirstCommit(): void
+    {
+        $this->webRequest = true;
+        $collector = $this->collector();
+        $this->inTransaction = true;
+        $collector->record('products', EventVerb::Updated, ['sku' => 'A']);
+        $collector->flush();
+        $this->now += 20;
+        $collector->record('products', EventVerb::Updated, ['sku' => 'A']);
+        $collector->flush();
+
+        $this->endRequest();
+
+        self::assertSame('2026-11-13T12:00:00Z', $this->published[0][1]->occurredAt);
+    }
+
+    public function testInAWebRequestARollbackDropsOnlyTheOpenTransaction(): void
+    {
+        $this->webRequest = true;
+        $collector = $this->collector();
+        $this->inTransaction = true;
+        $collector->record('products', EventVerb::Updated, ['sku' => 'A']);
+        $collector->flush();
+        $collector->record('products', EventVerb::Updated, ['sku' => 'B']);
+        $collector->discard();
+
+        $this->endRequest();
+
+        self::assertCount(1, $this->published);
+        self::assertSame(['sku' => 'A'], $this->published[0][1]->key);
+    }
+
+    public function testInAWebRequestARecordDeletedByALaterTransactionIsReportedDeleted(): void
+    {
+        $this->webRequest = true;
+        $collector = $this->collector();
+        $this->inTransaction = true;
+        $collector->record('products', EventVerb::Created, ['sku' => 'A']);
+        $collector->flush();
+        $collector->record('products', EventVerb::Deleted, ['sku' => 'A']);
+        $collector->flush();
+
+        $this->endRequest();
+
+        self::assertCount(1, $this->published);
+        self::assertSame(EventVerb::Deleted, $this->published[0][1]->verb);
+    }
+
+    public function testTheEndOfTheRequestIsWaitedForOnce(): void
+    {
+        $this->webRequest = true;
+        $collector = $this->collector();
+        $collector->record('products', EventVerb::Updated, ['sku' => 'A']);
+        $collector->record('products', EventVerb::Updated, ['sku' => 'B']);
+
+        self::assertCount(1, $this->onEnd);
+        $this->endRequest();
+        $this->endRequest();
+        self::assertCount(2, $this->published, 'a second end publishes nothing again');
+    }
+
+    public function testInACliProcessEachCommitGoesOutAtOnce(): void
+    {
+        $collector = $this->collector();
+        $this->inTransaction = true;
+        $collector->record('products', EventVerb::Created, ['sku' => 'A']);
+        $collector->flush();
+        $collector->record('products', EventVerb::Updated, ['sku' => 'A']);
+        $collector->flush();
+
+        self::assertCount(2, $this->published);
+        self::assertSame([], $this->onEnd);
+    }
+
+    public function testEachPublishedEventIsShownAsACaptureWithItsIdempotencyKey(): void
+    {
+        $this->webRequest = true;
+        $collector = $this->collector();
+        $collector->record('products', EventVerb::Updated, ['sku' => 'A']);
+        $collector->record('stock', EventVerb::Updated, ['sku' => 'A', 'source_code' => 'default']);
+        self::assertSame([], $this->captured, 'nothing is captured before it goes on the queue');
+
+        $this->endRequest();
+
+        self::assertSame(
+            [[$this->published[0][1]->idempotencyKey, 'bulk'], [$this->published[1][1]->idempotencyKey, 'realtime']],
+            $this->captured
+        );
+    }
+
+    public function testAFailedPublishIsCountedAsLostNotAsACapture(): void
+    {
+        $collector = $this->collector();
+        $this->publisherFails = true;
+
+        $collector->record('products', EventVerb::Updated, ['sku' => 'A']);
+
+        self::assertSame([], $this->captured);
+        self::assertSame([['products.updated', 'RuntimeException: down']], $this->lost);
+    }
+
+    private function endRequest(): void
+    {
+        foreach ($this->onEnd as $callback) {
+            $callback();
+        }
+    }
+
     private function collector(): Collector
     {
         $settings = $this->createMock(SettingsInterface::class);
@@ -175,7 +335,19 @@ class CollectorTest extends TestCase
             return 'id-' . ++$counter;
         });
         $clock = $this->createMock(ClockInterface::class);
-        $clock->method('now')->willReturn(1794571200);
+        $clock->method('now')->willReturnCallback(fn () => $this->now);
+        $traffic = $this->createMock(TrafficRecorderInterface::class);
+        $traffic->method('captured')->willReturnCallback(function (ConnectionEvent $event, string $lane): void {
+            $this->captured[] = [$event->idempotencyKey, $lane];
+        });
+        $traffic->method('lost')->willReturnCallback(function (string $type, string $reason): void {
+            $this->lost[] = [$type, $reason];
+        });
+        $requestEnd = $this->createMock(RequestEnd::class);
+        $requestEnd->method('holdsChanges')->willReturnCallback(fn () => $this->webRequest);
+        $requestEnd->method('onEnd')->willReturnCallback(function (callable $callback): void {
+            $this->onEnd[] = $callback;
+        });
 
         return new Collector(
             new StreamRegistry([
@@ -187,7 +359,9 @@ class CollectorTest extends TestCase
             $publisher,
             $ids,
             $clock,
-            new NullLogger()
+            new NullLogger(),
+            $requestEnd,
+            $traffic
         );
     }
 }

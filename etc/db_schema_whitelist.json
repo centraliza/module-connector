@@ -195,7 +195,9 @@
             "mode": true,
             "environment": true,
             "send_ms": true,
-            "lag_seconds": true
+            "lag_seconds": true,
+            "request_body": true,
+            "response_body": true
         },
         "index": {
             "CENTRALIZA_CONNECTOR_DELIVERY_LOG_CREATED_AT": true,
@@ -223,6 +225,56 @@
         },
         "index": {
             "CENTRALIZA_CONNECTOR_BACKFILL_STATUS": true
+        },
+        "constraint": {
+            "PRIMARY": true
+        }
+    },
+    "centraliza_connector_traffic": {
+        "column": {
+            "traffic_id": true,
+            "created_at": true,
+            "direction": true,
+            "kind": true,
+            "type": true,
+            "record_key": true,
+            "idempotency_key": true,
+            "website_id": true,
+            "origin": true,
+            "outcome": true,
+            "action": true,
+            "http_status": true,
+            "duration_ms": true,
+            "mode": true,
+            "environment": true,
+            "detail": true,
+            "request_body": true,
+            "response_body": true
+        },
+        "index": {
+            "CENTRALIZA_CONNECTOR_TRAFFIC_CREATED_AT": true,
+            "CENTRALIZA_CONNECTOR_TRAFFIC_KIND": true,
+            "CENTRALIZA_CONNECTOR_TRAFFIC_IDEMPOTENCY_KEY": true
+        },
+        "constraint": {
+            "PRIMARY": true
+        }
+    },
+    "centraliza_connector_activity": {
+        "column": {
+            "bucket": true,
+            "direction": true,
+            "kind": true,
+            "type": true,
+            "outcome": true,
+            "action": true,
+            "total": true,
+            "timed": true,
+            "duration_sum": true,
+            "duration_max": true,
+            "lagged": true,
+            "lag_sum": true,
+            "lag_max": true
         },
         "constraint": {
             "PRIMARY": true

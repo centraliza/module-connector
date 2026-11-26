@@ -24,6 +24,8 @@ class HttpTransport implements TransportInterface
     private const CONNECT_TIMEOUT = 3;
     private const TIMEOUT = 10;
     private const DETAIL_LENGTH = 300;
+    /** Of the answer kept for the traffic page. */
+    private const BODY_LENGTH = 262144;
 
     public function __construct(
         private readonly ClientInterface $client,
@@ -77,6 +79,16 @@ class HttpTransport implements TransportInterface
     }
 
     private function classify(ResponseInterface $response): Outcome
+    {
+        $outcome = $this->outcomeOf($response);
+        try {
+            return $outcome->withResponseBody(substr((string)$response->getBody(), 0, self::BODY_LENGTH));
+        } catch (Throwable) {
+            return $outcome;
+        }
+    }
+
+    private function outcomeOf(ResponseInterface $response): Outcome
     {
         $status = $response->getStatusCode();
         $detail = 'HTTP ' . $status;

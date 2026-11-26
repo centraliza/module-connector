@@ -18,6 +18,7 @@ use Centraliza\Connector\Core\Port\QuarantineStoreInterface;
 use Centraliza\Connector\Core\Port\RecordReaderInterface;
 use Centraliza\Connector\Core\Port\RetryStoreInterface;
 use Centraliza\Connector\Core\Port\TelemetryInterface;
+use Centraliza\Connector\Core\Port\TrafficRecorderInterface;
 use Centraliza\Connector\Core\Port\TransportInterface;
 use Throwable;
 
@@ -40,7 +41,8 @@ final readonly class DeliverEvent
         private ClockInterface $clock,
         private RecordReaderInterface $reader,
         private TelemetryInterface $telemetry,
-        private DeliveryLogInterface $log
+        private DeliveryLogInterface $log,
+        private TrafficRecorderInterface $traffic
     ) {
     }
 
@@ -76,7 +78,7 @@ final readonly class DeliverEvent
         }
 
         if (!$this->gate->allow(self::CIRCUIT_SCOPE)) {
-            return $this->tell($held, $this->postponeForCircuit($held), 'circuit_open', '', $readMs);
+            return $this->tell($held, $this->postponeForCircuit($held), 'circuit_open', '', $readMs, null, $event);
         }
 
         $startedAt = hrtime(true);
@@ -85,10 +87,10 @@ final readonly class DeliverEvent
         $this->gate->report(self::CIRCUIT_SCOPE, $outcome);
         $action = $this->settle($held, $outcome, $jitter);
         if ($outcome->requested) {
-            $this->log->record($held, $outcome, $action, $sendMs);
+            $this->log->record($held, $event, $outcome, $action, $sendMs);
         }
 
-        return $this->tell($held, $action, $outcome->kind->value, $outcome->detail, $readMs, $sendMs);
+        return $this->tell($held, $action, $outcome->kind->value, $outcome->detail, $readMs, $sendMs, $event, $outcome);
     }
 
     /**
@@ -100,7 +102,9 @@ final readonly class DeliverEvent
         string $outcome,
         string $detail = '',
         ?int $readMs = null,
-        ?int $sendMs = null
+        ?int $sendMs = null,
+        ?ConnectionEvent $sent = null,
+        ?Outcome $answer = null
     ): Action {
         $occurredAt = strtotime($held->event->occurredAt);
         $this->telemetry->event(TelemetryInterface::DELIVERY, [
@@ -117,6 +121,7 @@ final readonly class DeliverEvent
             // From the change in the store until now.
             'lagSeconds' => $occurredAt === false ? null : max(0, $this->clock->now() - $occurredAt),
         ]);
+        $this->traffic->delivered($held, $sent ?? $held->event, $action, $outcome, $detail, $answer, $sendMs);
 
         return $action;
     }

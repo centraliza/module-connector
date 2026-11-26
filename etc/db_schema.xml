@@ -53,6 +53,62 @@
         </constraint>
     </table>
 
+    <table name="centraliza_connector_traffic" resource="default" engine="innodb" comment="Centraliza Connector traffic log: what was captured, sent and called back, with the bodies; only while Record traffic is on, kept a few hours">
+        <column xsi:type="bigint" name="traffic_id" unsigned="true" nullable="false" identity="true" comment="Traffic ID"/>
+        <column xsi:type="timestamp" name="created_at" nullable="false" default="CURRENT_TIMESTAMP" comment="Recorded At"/>
+        <column xsi:type="varchar" name="direction" length="8" nullable="false" comment="in or out"/>
+        <column xsi:type="varchar" name="kind" length="16" nullable="false" comment="capture, event, message, api, callback or cart_link"/>
+        <column xsi:type="varchar" name="type" length="255" nullable="false" default="" comment="Event type, message type or route"/>
+        <column xsi:type="varchar" name="record_key" length="255" nullable="false" default="" comment="Key fields of the record, as text"/>
+        <column xsi:type="varchar" name="idempotency_key" length="255" nullable="false" default="" comment="Links a capture to its sends"/>
+        <column xsi:type="smallint" name="website_id" unsigned="true" nullable="true" comment="Website"/>
+        <column xsi:type="varchar" name="origin" length="255" nullable="false" default="" comment="Who caused it: area, route or command, user"/>
+        <column xsi:type="varchar" name="outcome" length="255" nullable="false" default="" comment="What came of it"/>
+        <column xsi:type="varchar" name="action" length="32" nullable="false" default="" comment="What delivery did afterwards"/>
+        <column xsi:type="smallint" name="http_status" unsigned="true" nullable="true" comment="HTTP status, null without an answer"/>
+        <column xsi:type="int" name="duration_ms" unsigned="true" nullable="true" comment="Duration in ms"/>
+        <column xsi:type="varchar" name="mode" length="16" nullable="false" default="" comment="live or dry_run"/>
+        <column xsi:type="varchar" name="environment" length="16" nullable="false" default="" comment="production or staging"/>
+        <column xsi:type="varchar" name="detail" length="500" nullable="false" default="" comment="Detail"/>
+        <column xsi:type="mediumtext" name="request_body" nullable="true" comment="Body sent or received, cut at 256 KB"/>
+        <column xsi:type="mediumtext" name="response_body" nullable="true" comment="Answer, cut at 256 KB"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="traffic_id"/>
+        </constraint>
+        <index referenceId="CENTRALIZA_CONNECTOR_TRAFFIC_CREATED_AT" indexType="btree">
+            <column name="created_at"/>
+        </index>
+        <index referenceId="CENTRALIZA_CONNECTOR_TRAFFIC_KIND" indexType="btree">
+            <column name="kind"/>
+        </index>
+        <index referenceId="CENTRALIZA_CONNECTOR_TRAFFIC_IDEMPOTENCY_KEY" indexType="btree">
+            <column name="idempotency_key"/>
+        </index>
+    </table>
+
+    <table name="centraliza_connector_activity" resource="default" engine="innodb" comment="Centraliza Connector activity by minute for the health panel: counts and timings, no record data, kept a month">
+        <column xsi:type="int" name="bucket" unsigned="true" nullable="false" comment="Start of the minute, unix seconds"/>
+        <column xsi:type="varchar" name="direction" length="8" nullable="false" comment="in or out"/>
+        <column xsi:type="varchar" name="kind" length="16" nullable="false" comment="capture, event, message, api, callback or cart_link"/>
+        <column xsi:type="varchar" name="type" length="64" nullable="false" default="" comment="Event type, message type or route"/>
+        <column xsi:type="varchar" name="outcome" length="32" nullable="false" default="" comment="What came of it"/>
+        <column xsi:type="varchar" name="action" length="16" nullable="false" default="" comment="What delivery did afterwards"/>
+        <column xsi:type="int" name="total" unsigned="true" nullable="false" default="0" comment="How many"/>
+        <column xsi:type="int" name="timed" unsigned="true" nullable="false" default="0" comment="How many were timed"/>
+        <column xsi:type="bigint" name="duration_sum" unsigned="true" nullable="false" default="0" comment="Sum of the durations in ms"/>
+        <column xsi:type="int" name="duration_max" unsigned="true" nullable="false" default="0" comment="Longest duration in ms"/>
+        <column xsi:type="int" name="lagged" unsigned="true" nullable="false" default="0" comment="How many had a lag"/>
+        <column xsi:type="bigint" name="lag_sum" unsigned="true" nullable="false" default="0" comment="Sum of the lags in seconds"/>
+        <column xsi:type="int" name="lag_max" unsigned="true" nullable="false" default="0" comment="Longest lag in seconds"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="bucket"/>
+            <column name="direction"/>
+            <column name="kind"/>
+            <column name="type"/>
+            <column name="outcome"/>
+            <column name="action"/>
+        </constraint>
+    </table>
     <table name="centraliza_connector_delivery_log" resource="default" engine="innodb" comment="Centraliza Connector requests sent to Centraliza, one row per request, kept 30 days">
         <column xsi:type="int" name="log_id" unsigned="true" nullable="false" identity="true" comment="Log ID"/>
         <column xsi:type="timestamp" name="created_at" nullable="false" default="CURRENT_TIMESTAMP" comment="Sent At"/>
@@ -71,6 +127,8 @@
         <column xsi:type="varchar" name="environment" length="16" nullable="false" comment="production or staging"/>
         <column xsi:type="int" name="send_ms" unsigned="true" nullable="true" comment="Request duration in ms"/>
         <column xsi:type="int" name="lag_seconds" unsigned="true" nullable="true" comment="From the change in the store to the request"/>
+        <column xsi:type="mediumtext" name="request_body" nullable="true" comment="Body sent to Centraliza, cut at 256 KB; carries personal data, kept 30 days, shown only with the See bodies permission"/>
+        <column xsi:type="mediumtext" name="response_body" nullable="true" comment="Body Centraliza answered, cut at 256 KB; kept 30 days, shown only with the See bodies permission"/>
         <constraint xsi:type="primary" referenceId="PRIMARY">
             <column name="log_id"/>
         </constraint>

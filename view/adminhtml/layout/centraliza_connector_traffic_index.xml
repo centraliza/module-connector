@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <referenceContainer name="content">
+            <block class="Centraliza\Connector\Block\Adminhtml\TrafficNotice" name="centraliza_connector.traffic_notice"
+                   template="Centraliza_Connector::traffic-notice.phtml"/>
+            <block class="Centraliza\Connector\Block\Adminhtml\QueueNotice" name="centraliza_connector.queue_notice"
+                   template="Centraliza_Connector::queue-notice.phtml"/>
+            <uiComponent name="centraliza_connector_traffic_listing"/>
+        </referenceContainer>
+    </body>
+</page>

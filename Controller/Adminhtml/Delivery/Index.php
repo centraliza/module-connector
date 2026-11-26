@@ -28,7 +28,7 @@ class Index extends Action implements HttpGetActionInterface
             throw new \LogicException('The admin page result was expected.');
         }
         $page->setActiveMenu('Centraliza_Connector::centraliza_deliveries');
-        $page->getConfig()->getTitle()->prepend((string)__('Sent Requests'));
+        $page->getConfig()->getTitle()->prepend((string)__('Sync history'));
 
         return $page;
     }

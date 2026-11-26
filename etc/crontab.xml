@@ -13,6 +13,10 @@
         <job name="centraliza_connector_clean_delivery_log" instance="Centraliza\Connector\Cron\CleanDeliveryLog" method="execute">
             <schedule>40 3 * * *</schedule>
         </job>
+        <!-- Hourly: the traffic log is kept hours, not days; the activity of the health panel a month. -->
+        <job name="centraliza_connector_clean_traffic" instance="Centraliza\Connector\Cron\CleanTraffic" method="execute">
+            <schedule>5 * * * *</schedule>
+        </job>
         <!-- Abandoned carts, ported from Centraliza_Sales. Every minute, so Cart Abandonment Time is kept to the minute
              (ProcessAbandonedCarts::RUN_INTERVAL_MINUTES). -->
         <job name="centraliza_connector_abandoned_cart" instance="Centraliza\Connector\Messaging\Cron\AbandonedCart\ProcessAbandonedCarts" method="execute">

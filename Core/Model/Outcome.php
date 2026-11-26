@@ -16,8 +16,15 @@ final readonly class Outcome
         /** The HTTP status Centraliza answered with; null when there was no answer. */
         public ?int $httpStatus = null,
         /** False when the transport kept the event without making a request (no key, no quota left). */
-        public bool $requested = true
+        public bool $requested = true,
+        /** What Centraliza answered, as it came; only kept to be shown on the traffic page. */
+        public ?string $responseBody = null
     ) {
+    }
+
+    public function withResponseBody(string $body): self
+    {
+        return new self($this->kind, $this->retryAfterSeconds, $this->detail, $this->httpStatus, $this->requested, $body);
     }
 
     public static function of(OutcomeKind $kind, string $detail = ''): self

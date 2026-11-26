@@ -21,6 +21,7 @@ use Centraliza\Connector\Core\Port\QuarantineStoreInterface;
 use Centraliza\Connector\Core\Port\RecordReaderInterface;
 use Centraliza\Connector\Core\Port\RetryStoreInterface;
 use Centraliza\Connector\Core\Port\TelemetryInterface;
+use Centraliza\Connector\Core\Port\TrafficRecorderInterface;
 use Centraliza\Connector\Core\Port\SettingsInterface;
 use Centraliza\Connector\Core\Port\TransportInterface;
 use Centraliza\Connector\Core\Service\Backoff;
@@ -51,8 +52,14 @@ class DeliverEventTest extends TestCase
     /** @var array<int, array{0: string, 1: array<string, mixed>}> */
     private array $told = [];
 
-    /** @var list<array{0: string, 1: string}> outcome and action of each logged request */
+    /** @var list<array{0: string, 1: string, 2: bool}> outcome, action and whether the sent event carried the record */
     private array $logged = [];
+
+    /**
+     * @var list<array{result: string, action: string, record: bool, http: ?int, body: ?string}> each delivery on the
+     *      traffic page
+     */
+    private array $traffic = [];
 
     public function testAnAcceptedEventLeavesNothingBehind(): void
     {
@@ -261,16 +268,63 @@ class DeliverEventTest extends TestCase
             $clock,
             $this->reader(),
             $this->telemetry(),
-            $this->log()
+            $this->log(),
+            $this->traffic()
         );
+    }
+
+    private function traffic(): TrafficRecorderInterface
+    {
+        $traffic = $this->createMock(TrafficRecorderInterface::class);
+        $traffic->method('delivered')->willReturnCallback(
+            function (HeldEvent $held, ConnectionEvent $event, Action $action, string $result, string $detail, ?Outcome $outcome): void {
+                $this->traffic[] = [
+                    'result' => $result,
+                    'action' => $action->value,
+                    'record' => $event->record !== null,
+                    'http' => $outcome?->httpStatus,
+                    'body' => $outcome?->responseBody,
+                ];
+            }
+        );
+
+        return $traffic;
+    }
+
+    public function testEachAttemptIsShownOnTheTrafficPageWithTheRecordSentAndTheAnswer(): void
+    {
+        $answer = (new Outcome(OutcomeKind::Rejected, null, 'HTTP 422', 422))->withResponseBody('{"message":"no stream"}');
+
+        $this->service($answer)->deliver($this->event(0), 0.0);
+
+        self::assertSame(
+            [['result' => 'rejected', 'action' => 'quarantine', 'record' => true, 'http' => 422, 'body' => '{"message":"no stream"}']],
+            $this->traffic
+        );
+    }
+
+    public function testAnAttemptWithoutARequestIsAlsoShownOnTheTrafficPage(): void
+    {
+        $this->record = null;
+        $this->service(Outcome::of(OutcomeKind::Accepted))->deliver($this->event(0), 0.0);
+        $this->record = ['sku' => 'A'];
+        $service = $this->service(Outcome::of(OutcomeKind::Unauthorized));
+        $service->deliver($this->event(0), 0.0);
+        $service->deliver($this->event(0), 0.0);
+
+        self::assertSame(['record_gone', 'unauthorized', 'circuit_open'], array_column($this->traffic, 'result'));
+        self::assertNull($this->traffic[0]['http']);
+        self::assertNull($this->traffic[2]['body']);
     }
 
     private function log(): DeliveryLogInterface
     {
         $log = $this->createMock(DeliveryLogInterface::class);
-        $log->method('record')->willReturnCallback(function (HeldEvent $held, Outcome $outcome, Action $action): void {
-            $this->logged[] = [$outcome->kind->value, $action->value];
-        });
+        $log->method('record')->willReturnCallback(
+            function (HeldEvent $held, ConnectionEvent $sent, Outcome $outcome, Action $action): void {
+                $this->logged[] = [$outcome->kind->value, $action->value, $sent->record !== null];
+            }
+        );
 
         return $log;
     }
@@ -279,7 +333,8 @@ class DeliverEventTest extends TestCase
     {
         $this->service(Outcome::of(OutcomeKind::Rejected, 'sku is required'))->deliver($this->event(0), 0.0);
 
-        self::assertSame([['rejected', 'quarantine']], $this->logged);
+        // The event logged carries the record read for this attempt, so its request body can be kept.
+        self::assertSame([['rejected', 'quarantine', true]], $this->logged);
     }
 
     public function testAnEventHeldWithoutARequestIsNotLogged(): void

@@ -12,6 +12,10 @@
                      resource, so a screen under the configuration node would hand its users the API key too. -->
                 <resource id="Centraliza_Base::menu" title="Centraliza" translate="title" sortOrder="80">
                     <resource id="Centraliza_Connector::manage" title="Dashboard and sends" translate="title" sortOrder="10"/>
+                    <resource id="Centraliza_Connector::traffic" title="Live traffic" translate="title" sortOrder="12">
+                        <!-- Apart from the page: the bodies carry customers' personal data. -->
+                        <resource id="Centraliza_Connector::traffic_bodies" title="See bodies" translate="title" sortOrder="10"/>
+                    </resource>
                     <resource id="Centraliza_Connector::deliveries" title="Sent requests" translate="title" sortOrder="15"/>
                     <resource id="Centraliza_Notification::notification_log" title="Notifications" translate="title" sortOrder="20">
                         <!-- Apart from the grid: each resend messages the customer again. -->

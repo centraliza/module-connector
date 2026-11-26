@@ -1,0 +1,83 @@
+<?php
+/**
+ * @var \Centraliza\Connector\Block\Adminhtml\DeliveryView $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+
+declare(strict_types=1);
+
+$row = $block->getRow();
+?>
+<style>
+    .centraliza-delivery dl { display: grid; grid-template-columns: 18rem 1fr; gap: .6rem 1.5rem; margin-bottom: 2.5rem; }
+    .centraliza-delivery dt { color: #666; }
+    .centraliza-delivery dd { margin: 0; word-break: break-word; }
+    .centraliza-delivery h2 { font-size: 1.8rem; font-weight: 600; margin: 2.5rem 0 1rem; }
+    .centraliza-delivery pre { background: #f8f8f8; border: 1px solid #e3e3e3; padding: 1.2rem; max-height: 60rem; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 1.25rem; }
+</style>
+<div class="centraliza-delivery">
+    <p><a href="<?= $escaper->escapeUrl($block->getIndexUrl()) ?>">&larr; <?= $escaper->escapeHtml(__('Back to the sync history')) ?></a></p>
+    <?php if ($row === null): ?>
+        <div class="message message-warning warning">
+            <div><?= $escaper->escapeHtml(__('This request no longer exists: the sync history is kept for 30 days.')) ?></div>
+        </div>
+    <?php else: ?>
+        <dl>
+            <dt><?= $escaper->escapeHtml(__('When')) ?></dt>
+            <dd><?= $escaper->escapeHtml($block->displayTime((string)$row['created_at'])) ?></dd>
+            <dt><?= $escaper->escapeHtml(__('Event')) ?></dt>
+            <dd><?= $escaper->escapeHtml($block->getType()) ?></dd>
+            <dt><?= $escaper->escapeHtml(__('Record')) ?></dt>
+            <dd><?= $escaper->escapeHtml((string)$row['record_key']) ?: '—' ?></dd>
+            <dt><?= $escaper->escapeHtml(__('Result')) ?></dt>
+            <dd><?= $escaper->escapeHtml(trim((string)$row['outcome'] . ((string)$row['action'] !== '' ? ' → ' . $row['action'] : ''))) ?></dd>
+            <dt><?= $escaper->escapeHtml(__('HTTP')) ?></dt>
+            <dd><?= $escaper->escapeHtml((string)($row['http_status'] ?? '—')) ?></dd>
+            <dt><?= $escaper->escapeHtml(__('Attempt')) ?></dt>
+            <dd><?= $escaper->escapeHtml((string)$row['attempt']) ?></dd>
+            <dt><?= $escaper->escapeHtml(__('Lane')) ?></dt>
+            <dd><?= $escaper->escapeHtml((string)$row['lane']) ?: '—' ?></dd>
+            <dt><?= $escaper->escapeHtml(__('Duration (ms)')) ?></dt>
+            <dd><?= $escaper->escapeHtml((string)($row['send_ms'] ?? '—')) ?></dd>
+            <dt><?= $escaper->escapeHtml(__('Delay until Centraliza')) ?></dt>
+            <dd><?= $escaper->escapeHtml($row['lag_seconds'] === null ? '—' : __('%1 s', (int)$row['lag_seconds'])) ?></dd>
+            <dt><?= $escaper->escapeHtml(__('Mode')) ?></dt>
+            <dd><?= $escaper->escapeHtml(trim((string)$row['mode'] . ' · ' . (string)$row['environment'], ' ·')) ?></dd>
+            <dt><?= $escaper->escapeHtml(__('Detail')) ?></dt>
+            <dd><?= $escaper->escapeHtml((string)$row['detail']) ?: '—' ?></dd>
+            <dt><?= $escaper->escapeHtml(__('Idempotency Key')) ?></dt>
+            <dd><?= $escaper->escapeHtml((string)$row['idempotency_key']) ?: '—' ?></dd>
+        </dl>
+
+        <?php if ($block->canSeeBodies()): ?>
+            <?php $request = $block->getRequestBody(); ?>
+            <?php $response = $block->getResponseBody(); ?>
+            <?php if ($request === '' && $response === ''): ?>
+                <div class="message message-notice notice">
+                    <div><?= $escaper->escapeHtml(__('No body kept for this request: nothing was sent, or it was recorded before the sync history started keeping bodies.')) ?></div>
+                </div>
+            <?php else: ?>
+                <h2><?= $escaper->escapeHtml(__('Body sent')) ?></h2>
+                <?php if ($request === ''): ?>
+                    <p><?= $escaper->escapeHtml(__('No body: nothing was sent.')) ?></p>
+                <?php else: ?>
+                    <pre><?= $escaper->escapeHtml($request) ?></pre>
+                <?php endif; ?>
+                <h2><?= $escaper->escapeHtml(__('Answer received')) ?></h2>
+                <?php if ($response === ''): ?>
+                    <p><?= $escaper->escapeHtml(__('No answer body.')) ?></p>
+                <?php else: ?>
+                    <pre><?= $escaper->escapeHtml($response) ?></pre>
+                <?php endif; ?>
+            <?php endif; ?>
+            <?php $trafficUrl = $block->getTrafficViewUrl(); ?>
+            <?php if ($trafficUrl !== null): ?>
+                <p><a href="<?= $escaper->escapeUrl($trafficUrl) ?>"><?= $escaper->escapeHtml(__('See the whole event in the traffic log')) ?></a></p>
+            <?php endif; ?>
+        <?php else: ?>
+            <div class="message message-notice notice">
+                <div><?= $escaper->escapeHtml(__('The bodies carry personal data and need the "See bodies" permission.')) ?></div>
+            </div>
+        <?php endif; ?>
+    <?php endif; ?>
+</div>

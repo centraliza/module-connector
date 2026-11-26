@@ -1,0 +1,178 @@
+<?xml version="1.0"?>
+<listing xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Ui:etc/ui_configuration.xsd">
+    <argument name="data" xsi:type="array">
+        <item name="js_config" xsi:type="array">
+            <item name="provider" xsi:type="string">centraliza_connector_traffic_listing.centraliza_connector_traffic_listing_data_source</item>
+        </item>
+    </argument>
+    <settings>
+        <buttons>
+            <button name="dashboard">
+                <url path="*/dashboard/index"/>
+                <class>back</class>
+                <label translate="true">Dashboard</label>
+            </button>
+            <button name="configuration">
+                <url path="adminhtml/system_config/edit/section/centraliza_connector"/>
+                <class>secondary</class>
+                <label translate="true">Configuration</label>
+            </button>
+        </buttons>
+        <spinner>centraliza_connector_traffic_columns</spinner>
+        <deps>
+            <dep>centraliza_connector_traffic_listing.centraliza_connector_traffic_listing_data_source</dep>
+        </deps>
+    </settings>
+    <dataSource name="centraliza_connector_traffic_listing_data_source" component="Magento_Ui/js/grid/provider">
+        <settings>
+            <storageConfig>
+                <param name="indexField" xsi:type="string">traffic_id</param>
+            </storageConfig>
+            <updateUrl path="mui/index/render"/>
+        </settings>
+        <aclResource>Centraliza_Connector::traffic</aclResource>
+        <dataProvider class="Magento\Framework\View\Element\UiComponent\DataProvider\DataProvider" name="centraliza_connector_traffic_listing_data_source">
+            <settings>
+                <requestFieldName>id</requestFieldName>
+                <primaryFieldName>traffic_id</primaryFieldName>
+            </settings>
+        </dataProvider>
+    </dataSource>
+    <listingToolbar name="listing_top">
+        <settings>
+            <sticky>true</sticky>
+        </settings>
+        <bookmark name="bookmarks"/>
+        <columnsControls name="columns_controls"/>
+        <filters name="listing_filters"/>
+        <!-- Every 5 s, keeping filters, sorting and page. -->
+        <container name="auto_refresh" component="Centraliza_Connector/js/grid/auto-refresh">
+            <argument name="data" xsi:type="array">
+                <item name="config" xsi:type="array">
+                    <item name="provider" xsi:type="string">centraliza_connector_traffic_listing.centraliza_connector_traffic_listing_data_source</item>
+                    <item name="interval" xsi:type="number">5000</item>
+                </item>
+            </argument>
+        </container>
+        <!-- No export: the rows carry customers' e-mails and the bodies their personal data. -->
+        <paging name="listing_paging">
+            <settings>
+                <pageSize>50</pageSize>
+            </settings>
+        </paging>
+    </listingToolbar>
+    <columns name="centraliza_connector_traffic_columns">
+        <column name="traffic_id" sortOrder="10">
+            <settings>
+                <filter>textRange</filter>
+                <!-- Arrival order, newest first. -->
+                <sorting>desc</sorting>
+                <label translate="true">#</label>
+            </settings>
+        </column>
+        <column name="created_at" class="Magento\Ui\Component\Listing\Columns\Date" component="Magento_Ui/js/grid/columns/date" sortOrder="20">
+            <settings>
+                <filter>dateRange</filter>
+                <dataType>date</dataType>
+                <dateFormat>dd/MM/yyyy HH:mm:ss</dateFormat>
+                <sortable>false</sortable>
+                <label translate="true">When</label>
+            </settings>
+        </column>
+        <column name="direction" component="Magento_Ui/js/grid/columns/select" sortOrder="30">
+            <settings>
+                <options class="Centraliza\Connector\Model\Config\Source\TrafficDirection"/>
+                <filter>select</filter>
+                <dataType>select</dataType>
+                <label translate="true">Direction</label>
+            </settings>
+        </column>
+        <column name="kind" component="Magento_Ui/js/grid/columns/select" sortOrder="40">
+            <settings>
+                <options class="Centraliza\Connector\Model\Config\Source\TrafficKind"/>
+                <filter>select</filter>
+                <dataType>select</dataType>
+                <label translate="true">Kind</label>
+            </settings>
+        </column>
+        <column name="type" sortOrder="50">
+            <settings>
+                <filter>text</filter>
+                <label translate="true">Event</label>
+            </settings>
+        </column>
+        <column name="record_key" sortOrder="60">
+            <settings>
+                <filter>text</filter>
+                <sortable>false</sortable>
+                <label translate="true">Record</label>
+            </settings>
+        </column>
+        <column name="origin" sortOrder="70">
+            <settings>
+                <filter>text</filter>
+                <sortable>false</sortable>
+                <label translate="true">Origin</label>
+            </settings>
+        </column>
+        <column name="outcome" sortOrder="80">
+            <settings>
+                <filter>text</filter>
+                <label translate="true">Result</label>
+            </settings>
+        </column>
+        <column name="action" sortOrder="90">
+            <settings>
+                <filter>text</filter>
+                <label translate="true">Afterwards</label>
+            </settings>
+        </column>
+        <column name="http_status" sortOrder="100">
+            <settings>
+                <filter>text</filter>
+                <label translate="true">HTTP</label>
+            </settings>
+        </column>
+        <column name="duration_ms" sortOrder="110">
+            <settings>
+                <label translate="true">ms</label>
+            </settings>
+        </column>
+        <column name="detail" sortOrder="120">
+            <settings>
+                <filter>text</filter>
+                <sortable>false</sortable>
+                <label translate="true">Detail</label>
+            </settings>
+        </column>
+        <column name="mode" component="Magento_Ui/js/grid/columns/select" sortOrder="130">
+            <settings>
+                <options class="Centraliza\Connector\Model\Config\Source\Mode"/>
+                <filter>select</filter>
+                <dataType>select</dataType>
+                <label translate="true">Mode</label>
+            </settings>
+        </column>
+        <column name="environment" component="Magento_Ui/js/grid/columns/select" sortOrder="140">
+            <settings>
+                <options class="Centraliza\Connector\Model\Config\Source\Environment"/>
+                <filter>select</filter>
+                <dataType>select</dataType>
+                <visible>false</visible>
+                <label translate="true">Environment</label>
+            </settings>
+        </column>
+        <column name="idempotency_key" sortOrder="150">
+            <settings>
+                <filter>text</filter>
+                <visible>false</visible>
+                <label translate="true">Idempotency Key</label>
+            </settings>
+        </column>
+        <actionsColumn name="actions" class="Centraliza\Connector\Ui\Component\Listing\Column\TrafficActions" sortOrder="160">
+            <settings>
+                <indexField>traffic_id</indexField>
+            </settings>
+        </actionsColumn>
+    </columns>
+</listing>

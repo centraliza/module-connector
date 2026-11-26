@@ -9,6 +9,7 @@ use Centraliza\Connector\Core\Model\EventVerb;
 use Centraliza\Connector\Core\Port\ClockInterface;
 use Centraliza\Connector\Core\Port\EventPublisherInterface;
 use Centraliza\Connector\Core\Port\IdGeneratorInterface;
+use Centraliza\Connector\Core\Port\TrafficRecorderInterface;
 use Centraliza\Connector\Core\Stream\StreamRegistry;
 use Centraliza\Connector\Infra\Config\Settings;
 use InvalidArgumentException;
@@ -43,6 +44,7 @@ class BackfillService
         private readonly ClockInterface $clock,
         private readonly LockManagerInterface $locks,
         private readonly LoggerInterface $logger,
+        private readonly TrafficRecorderInterface $traffic,
         private readonly array $sources = []
     ) {
     }
@@ -134,6 +136,7 @@ class BackfillService
         $stream = (string)$backfill['stream'];
         $websiteId = (int)$backfill['website_id'];
         $lastKey = (string)$backfill['last_key'];
+        $origin = trim('whole-stream send · ' . (string)($backfill['requested_by'] ?? ''), ' ·');
         $source = $this->sources[$stream] ?? null;
         if ($source === null) {
             $this->store->finish($id, BackfillStore::FAILED, 'This stream can no longer be sent whole.');
@@ -163,6 +166,7 @@ class BackfillService
                         continue;
                     }
                     $this->publisher->publish(self::LANE, $event);
+                    $this->traffic->captured($event, self::LANE, $origin);
                 }
                 $this->store->advance($id, $nextKey, count($keys));
                 $lastKey = $nextKey;

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Centraliza\Connector\Test\Unit\Backfill;
 
 use Centraliza\Connector\Backfill\BackfillService;
+use Centraliza\Connector\Core\Port\TrafficRecorderInterface;
 use Centraliza\Connector\Backfill\BackfillSourceInterface;
 use Centraliza\Connector\Backfill\BackfillStore;
 use Centraliza\Connector\Core\Model\ConnectionEvent;
@@ -186,6 +187,7 @@ class BackfillServiceTest extends TestCase
             $clock,
             $locks,
             new NullLogger(),
+            $this->createMock(TrafficRecorderInterface::class),
             ['products' => $source]
         );
     }

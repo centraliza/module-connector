@@ -144,5 +144,10 @@
                 <label translate="true">Idempotency Key</label>
             </settings>
         </column>
+        <actionsColumn name="actions" class="Centraliza\Connector\Ui\Component\Listing\Column\DeliveryActions" sortOrder="160">
+            <settings>
+                <indexField>log_id</indexField>
+            </settings>
+        </actionsColumn>
     </columns>
 </listing>

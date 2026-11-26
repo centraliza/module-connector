@@ -32,7 +32,7 @@ class Index extends Action implements HttpGetActionInterface
             throw new \LogicException('The admin page result was expected.');
         }
         $page->setActiveMenu('Centraliza_Connector::centraliza_pending');
-        $page->getConfig()->getTitle()->prepend((string)__('Pending Events'));
+        $page->getConfig()->getTitle()->prepend((string)__('Waiting to sync'));
 
         return $page;
     }

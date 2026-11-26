@@ -21,6 +21,20 @@
     <preference for="Centraliza\Connector\Core\Port\SettingsInterface" type="Centraliza\Connector\Infra\Config\Settings"/>
     <preference for="Centraliza\Connector\Core\Port\IdGeneratorInterface" type="Centraliza\Connector\Infra\Id\UuidGenerator"/>
     <preference for="Centraliza\Connector\Core\Port\DeliveryLogInterface" type="Centraliza\Connector\Infra\Persistence\DeliveryLog"/>
+    <!-- Traffic: counted for the health panel, kept whole for the traffic log while that is on. The user context is a proxy: Origin is built on every commit, and the user is
+         only asked in the areas that know it without opening a session. -->
+    <preference for="Centraliza\Connector\Core\Port\TrafficRecorderInterface" type="Centraliza\Connector\Infra\Traffic\TrafficLog"/>
+    <type name="Centraliza\Connector\Infra\Traffic\Origin">
+        <arguments>
+            <argument name="userContext" xsi:type="object">Magento\Authorization\Model\UserContextInterface\Proxy</argument>
+        </arguments>
+    </type>
+    <type name="Centraliza\Connector\Messaging\Api\CentralizaClientInterface">
+        <plugin name="centraliza_connector_record_client_request" type="Centraliza\Connector\Infra\Traffic\Plugin\RecordClientRequest"/>
+    </type>
+    <type name="Centraliza\Connector\Messaging\Api\NotificationDeliveryManagementInterface">
+        <plugin name="centraliza_connector_record_delivery_callback" type="Centraliza\Connector\Infra\Traffic\Plugin\RecordDeliveryCallback"/>
+    </type>
 
     <!-- Whole-stream sends asked from the admin dashboard, in the order the dashboard lists them. -->
     <type name="Centraliza\Connector\Backfill\BackfillService">
@@ -40,12 +54,13 @@
         </arguments>
     </type>
 
-    <!-- "Sent requests", "Pending events", "Order Notifications" and "Abandoned Carts" grids. -->
+    <!-- "Traffic log", "Sent requests", "Pending events", "Order Notifications" and "Abandoned Carts" grids. -->
     <type name="Magento\Framework\View\Element\UiComponent\DataProvider\CollectionFactory">
         <arguments>
             <argument name="collections" xsi:type="array">
                 <item name="centraliza_connector_delivery_listing_data_source" xsi:type="string">CentralizaConnectorDeliveryLogGridCollection</item>
                 <item name="centraliza_connector_pending_listing_data_source" xsi:type="string">Centraliza\Connector\Infra\Persistence\PendingEventsGrid</item>
+                <item name="centraliza_connector_traffic_listing_data_source" xsi:type="string">Centraliza\Connector\Infra\Traffic\TrafficGrid</item>
                 <item name="centraliza_connector_notification_listing_data_source" xsi:type="string">CentralizaConnectorNotificationListingSearchResult</item>
                 <item name="centraliza_connector_abandoned_cart_listing_data_source" xsi:type="string">CentralizaConnectorAbandonedCartListingSearchResult</item>
             </argument>

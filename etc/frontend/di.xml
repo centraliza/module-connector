@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <!-- Cart recovery link, counted for the health panel and on the traffic log: the controller says where the visitor went, the service why a cart did
+         not open. -->
+    <type name="Centraliza\Connector\Controller\Cart\Redirect\Index">
+        <plugin name="centraliza_connector_record_cart_link" type="Centraliza\Connector\Infra\Traffic\Plugin\RecordCartLink"/>
+    </type>
+    <type name="Centraliza\Connector\Messaging\Api\ReplaceCartServiceInterface">
+        <plugin name="centraliza_connector_record_cart_link" type="Centraliza\Connector\Infra\Traffic\Plugin\RecordCartLink"/>
+    </type>
+    <type name="Centraliza\Connector\Infra\Traffic\Plugin\RecordCartLink">
+        <arguments>
+            <argument name="customerSession" xsi:type="object">Magento\Customer\Model\Session\Proxy</argument>
+        </arguments>
+    </type>
+</config>

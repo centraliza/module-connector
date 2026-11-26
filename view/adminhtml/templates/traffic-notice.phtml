@@ -1,0 +1,22 @@
+<?php
+/**
+ * @var \Centraliza\Connector\Block\Adminhtml\TrafficNotice $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+
+declare(strict_types=1);
+?>
+<?php if ($block->isRecording()): ?>
+    <div class="message message-notice notice">
+        <div>
+            <?= $escaper->escapeHtml(__('Recording traffic with its bodies, which carry personal data. Rows are deleted after %1 h. Turn it off in the configuration once homologation is over.', $block->getRetentionHours())) ?>
+        </div>
+    </div>
+<?php else: ?>
+    <div class="message message-warning warning">
+        <div>
+            <?= $escaper->escapeHtml(__('Traffic is not being recorded, so nothing new shows here. The health panel of the dashboard counts everything without it.')) ?>
+            <a href="<?= $escaper->escapeUrl($block->getConfigUrl()) ?>"><?= $escaper->escapeHtml(__('Turn on "Record Traffic" in the configuration.')) ?></a>
+        </div>
+    </div>
+<?php endif; ?>

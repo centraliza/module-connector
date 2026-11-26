@@ -1,7 +1,13 @@
 <?xml version="1.0"?>
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Config:etc/system_file.xsd">
     <system>
-        <!-- Every setting is per website: one website reports at a time and everything is read at its scope (Infra\Config\Settings). -->
+        <!--
+            Every setting is per website: one website reports at a time and everything is read at its scope
+            (Infra\Config\Settings). The groups are organised for the merchant: Connection (set up once),
+            then the features (order notifications, cart recovery), then Advanced and Sending limits for the
+            technical team. A few fields show in Advanced/Cart recovery but keep their original stored path
+            through <config_path>, so no value moves in the database and the code reads the same paths.
+        -->
         <section id="centraliza_connector" translate="label" type="text" sortOrder="11" showInDefault="1" showInWebsite="1" showInStore="0">
             <label>Centraliza Connector</label>
             <tab>service</tab>
@@ -9,17 +15,12 @@
             <group id="general" translate="label" type="text" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="0">
                 <label>Connection</label>
                 <field id="enabled" translate="label comment" type="select" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
-                    <label>Report changes to Centraliza</label>
+                    <label>Enable Centraliza for this website</label>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                     <backend_model>Centraliza\Connector\Model\Config\Backend\ReportingWebsite</backend_model>
-                    <comment>Turns Centraliza on for this website. One website at a time: every setting of this section is read at the scope of the website set to Yes, and Default Config is only what websites inherit.</comment>
+                    <comment>Turns Centraliza on for this website and starts sending its data. One website at a time: every setting of this section is read at the scope of the website set to Yes, and Default Config is only what websites inherit.</comment>
                 </field>
-                <field id="mode" translate="label comment" type="select" sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="0">
-                    <label>Mode</label>
-                    <source_model>Centraliza\Connector\Model\Config\Source\Mode</source_model>
-                    <comment>In simulation, each request is written to var/log/centraliza_connector_dry_run.jsonl instead of being sent.</comment>
-                </field>
-                <field id="environment" translate="label comment" type="select" sortOrder="25" showInDefault="1" showInWebsite="1" showInStore="0">
+                <field id="environment" translate="label comment" type="select" sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="0">
                     <label>Environment</label>
                     <source_model>Centraliza\Connector\Model\Config\Source\Environment</source_model>
                     <comment>Each environment keeps its own API key and channel ID: switching uses the pair saved for it.</comment>
@@ -61,48 +62,12 @@
                     <comment>Checks the key of this website's saved environment. Save the configuration first after changing the environment.</comment>
                     <frontend_model>Centraliza\Connector\Messaging\Block\Adminhtml\System\Config\AuthenticateButton</frontend_model>
                 </field>
-                <field id="debug" translate="label comment" type="select" sortOrder="60" showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
-                    <label>Debug Log</label>
-                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
-                    <comment>Writes one line per message request to Centraliza (method, path, status and error) to var/log/centraliza.log. Errors are written there whatever this setting. Turn it on while investigating and off afterwards.</comment>
-                </field>
-            </group>
-            <group id="carts" translate="label" type="text" sortOrder="15" showInDefault="1" showInWebsite="1" showInStore="0">
-                <label>Carts</label>
-                <field id="guests" translate="label comment" type="select" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
-                    <label>Report guest carts</label>
-                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
-                    <comment>When No, a cart is reported only once it belongs to a customer.</comment>
-                </field>
-            </group>
-            <group id="delivery" translate="label" type="text" sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="0">
-                <label>Delivery</label>
-                <field id="max_attempts" translate="label comment" type="text" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
-                    <label>Maximum attempts</label>
-                    <validate>required-entry validate-digits validate-greater-than-zero</validate>
-                    <comment>How many times an event is sent while Centraliza is unavailable. Each failure waits longer before the next try; the last one moves the event to quarantine, where it stays until someone reviews it.</comment>
-                </field>
-                <field id="request_limit" translate="label comment" type="text" sortOrder="15" showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
-                    <label>Request Limit Per Minute</label>
-                    <backend_model>Centraliza\Connector\Messaging\Model\Config\Backend\RequestLimit</backend_model>
-                    <validate>required-entry validate-digits</validate>
-                    <comment>Requests per minute Centraliza allows each API key, counted together for the connection events and the order and cart messages; 60 is the limit measured so far. 0 turns the local limit off: only Centraliza's own answer (429) holds requests back. While the legacy Centraliza modules are enabled, a value above 60 counts as 60: they keep their own limit of 60 in the same count.</comment>
-                </field>
-                <field id="bulk_quota_floor" translate="label comment" type="text" sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
-                    <label>Requests Kept For Messages</label>
-                    <backend_model>Centraliza\Connector\Messaging\Model\Config\Backend\BulkQuotaFloor</backend_model>
-                    <validate>required-entry validate-digits</validate>
-                    <comment>Connection events stop for the minute when this many requests of the limit are left. From 21 to one under the limit, so they always stop before abandoned-cart reminders, which stop with 20 left.</comment>
-                    <depends>
-                        <field id="request_limit" negative="1">0</field>
-                    </depends>
-                </field>
             </group>
             <!-- Ported from Centraliza_Sales (centraliza/order_notification/*). Nothing is sent while Centraliza_Sales
                  is enabled: the legacy module keeps sending the messages then. -->
-            <group id="order_notification" translate="label comment" type="text" sortOrder="30" showInDefault="1" showInWebsite="1" showInStore="0">
+            <group id="order_notification" translate="label comment" type="text" sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="0">
                 <label>Order Notifications</label>
-                <comment>WhatsApp messages about the order status, sent by Centraliza (order.status_updated). They use the connection above, of the website that reports.</comment>
+                <comment>WhatsApp messages that tell the customer about the order status, sent by Centraliza. They use the connection above, of the website that reports.</comment>
                 <field id="enabled" translate="label" type="select" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
                     <label>Enabled</label>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
@@ -128,7 +93,7 @@
                 <field id="give_up_hours" translate="label comment" type="text" sortOrder="50" showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
                     <label>Give up after (hours)</label>
                     <validate>required-entry validate-digits validate-greater-than-zero</validate>
-                    <comment>A notification still waiting to be sent (postponed or in the backlog) this many hours after it was created is marked failed. Resends themselves are capped by the attempt limit.</comment>
+                    <comment>A notification still waiting to be sent this many hours after it was created is marked failed. Resends themselves are capped by the attempt limit.</comment>
                 </field>
                 <field id="max_attempts" translate="label comment" type="text" sortOrder="60" showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
                     <label>Maximum send attempts</label>
@@ -137,14 +102,17 @@
                     <backend_model>Centraliza\Connector\Messaging\Model\Config\Backend\OrderNotification\MaxAttempts</backend_model>
                 </field>
             </group>
-            <!-- Ported from Centraliza_Sales (centraliza/abandoned_cart/*, centraliza/cart_redirect/*). -->
-            <group id="abandoned_cart" translate="label comment" type="text" sortOrder="40"
+            <!-- Cart recovery: the abandoned-cart reminders (centraliza/abandoned_cart/*) and the recovery link they
+                 send (centraliza/cart_redirect/*), shown together as one feature. The link field keeps its original
+                 stored path through config_path. Nothing is sent while Centraliza_Sales is enabled. -->
+            <group id="abandoned_cart" translate="label comment" type="text" sortOrder="30"
                    showInDefault="1" showInWebsite="1" showInStore="0">
-                <label>Abandoned Cart</label>
-                <comment>Reminders of the carts logged-in customers left behind (cart.abandoned), for Centraliza's WhatsApp recovery automations. They use the connection above, of the website that reports. Nothing is sent while Centraliza_Sales is enabled.</comment>
-                <field id="enabled" translate="label" type="select" sortOrder="10"
+                <label>Cart recovery</label>
+                <comment>Reminders of the carts logged-in customers left behind, for Centraliza's WhatsApp recovery automations, and the link that brings the customer back to the cart. They use the connection above, of the website that reports.</comment>
+                <field id="enabled" translate="label comment" type="select" sortOrder="10"
                        showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
-                    <label>Enabled</label>
+                    <label>Send abandoned-cart reminders</label>
+                    <comment>Sends the cart.abandoned event so Centraliza can message the customer on WhatsApp.</comment>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                 </field>
                 <field id="abandon_minutes" translate="label comment" type="text" sortOrder="20"
@@ -153,6 +121,9 @@
                     <comment>How long the customer must stay inactive before the message. Changing the cart, opening the cart or the checkout page and logging in all count as activity and restart this wait; browsing the catalogue does not. E.g. 60 = one hour after the last activity; 0 = next run, for tests.</comment>
                     <validate>required-entry validate-digits</validate>
                     <backend_model>Centraliza\Connector\Messaging\Model\Config\Backend\AbandonedCart\AbandonMinutes</backend_model>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
                 </field>
                 <field id="send_limit_minutes" translate="label comment" type="text" sortOrder="22"
                        showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
@@ -160,6 +131,9 @@
                     <comment>A cart with no activity for longer than this gets no message, so the customer is not reminded of something old. Counted from the last activity, not from the last change: a cart the customer opened today is not idle, however old its contents are. E.g. 1440 = 24 hours; 0 = no limit (up to 30 days, when Magento deletes the cart).</comment>
                     <validate>required-entry validate-digits validate-digits-range digits-range-0-10080</validate>
                     <backend_model>Centraliza\Connector\Messaging\Model\Config\Backend\AbandonedCart\SendLimitMinutes</backend_model>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
                 </field>
                 <field id="max_notifications" translate="label comment" type="text" sortOrder="24"
                        showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
@@ -167,17 +141,78 @@
                     <comment>How many messages the same cart can generate, the first included. A new one goes out when the customer comes back after the last message — changing an item or just opening the cart or the checkout again — and then stays away for the abandonment time. E.g. 3 = the first and up to 2 resends; 1 = only one; 0 = no limit, so a customer who keeps coming back keeps being reminded.</comment>
                     <validate>required-entry validate-digits</validate>
                     <backend_model>Centraliza\Connector\Messaging\Model\Config\Backend\AbandonedCart\MaxNotifications</backend_model>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
+                </field>
+                <!-- Moved here from the old "Cart Recovery Link" group; keeps its stored path. -->
+                <field id="accept_link" translate="label comment" type="select" sortOrder="30"
+                       showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
+                    <label>Accept the recovery link</label>
+                    <config_path>centraliza_connector/cart_redirect/enabled</config_path>
+                    <comment>Accepts the /centraliza/cart_redirect/?cart_id= link generated by Centraliza and opens the cart Centraliza created as the customer's cart. While Centraliza_Sales is enabled, the link is answered by the legacy module with its own setting.</comment>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                 </field>
             </group>
-            <group id="cart_redirect" translate="label comment" type="text" sortOrder="50"
-                   showInDefault="1" showInWebsite="1" showInStore="0">
-                <label>Cart Recovery Link</label>
-                <comment>While Centraliza_Sales is enabled, the link is answered by the legacy module with its own setting.</comment>
-                <field id="enabled" translate="label comment" type="select" sortOrder="10"
-                       showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
-                    <label>Enabled</label>
-                    <comment>Accepts the /centraliza/cart_redirect/?cart_id= link generated by Centraliza and opens the cart Centraliza created as the customer's cart.</comment>
+            <group id="advanced" translate="label comment" type="text" sortOrder="80" showInDefault="1" showInWebsite="1" showInStore="0">
+                <label>Advanced</label>
+                <comment>Technical settings. Leave the defaults unless support asks for a change.</comment>
+                <field id="mode" translate="label comment" type="select" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="0">
+                    <label>Mode</label>
+                    <config_path>centraliza_connector/general/mode</config_path>
+                    <source_model>Centraliza\Connector\Model\Config\Source\Mode</source_model>
+                    <comment>In simulation, nothing is sent to Centraliza: each request is written to var/log/centraliza_connector_dry_run.jsonl instead.</comment>
+                </field>
+                <field id="guests" translate="label comment" type="select" sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
+                    <label>Report guest carts</label>
+                    <config_path>centraliza_connector/carts/guests</config_path>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>When No, a cart is reported only once it belongs to a customer.</comment>
+                </field>
+                <field id="debug" translate="label comment" type="select" sortOrder="30" showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
+                    <label>Debug Log</label>
+                    <config_path>centraliza_connector/general/debug</config_path>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Writes one line per message request to Centraliza (method, path, status and error) to var/log/centraliza.log. Errors are written there whatever this setting. Turn it on while investigating and off afterwards.</comment>
+                </field>
+                <field id="traffic_log" translate="label comment" type="select" sortOrder="40" showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
+                    <label>Record Traffic (homologation)</label>
+                    <config_path>centraliza_connector/general/traffic_log</config_path>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Keeps on Centraliza &gt; Traffic log each item the module captures, sends and receives, with the bodies sent and the answers. The dashboard does not need it. The bodies carry customers' personal data: turn it on for homologation only. Rows are deleted after the retention below.</comment>
+                </field>
+                <field id="traffic_retention_hours" translate="label comment" type="text" sortOrder="50" showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
+                    <label>Keep Traffic For (hours)</label>
+                    <config_path>centraliza_connector/general/traffic_retention_hours</config_path>
+                    <validate>required-entry validate-digits validate-digits-range digits-range-1-720</validate>
+                    <comment>Older rows are deleted every hour.</comment>
+                    <depends>
+                        <field id="traffic_log">1</field>
+                    </depends>
+                </field>
+            </group>
+            <group id="delivery" translate="label comment" type="text" sortOrder="90" showInDefault="1" showInWebsite="1" showInStore="0">
+                <label>Sending limits</label>
+                <comment>How hard the module tries and how fast it sends. Technical; the defaults suit most stores.</comment>
+                <field id="max_attempts" translate="label comment" type="text" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
+                    <label>Maximum attempts</label>
+                    <validate>required-entry validate-digits validate-greater-than-zero</validate>
+                    <comment>How many times an update is sent while Centraliza is unavailable. Each failure waits longer before the next try; after the last one the update is set aside for review (Dashboard &gt; Technical details).</comment>
+                </field>
+                <field id="request_limit" translate="label comment" type="text" sortOrder="15" showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
+                    <label>Request Limit Per Minute</label>
+                    <backend_model>Centraliza\Connector\Messaging\Model\Config\Backend\RequestLimit</backend_model>
+                    <validate>required-entry validate-digits</validate>
+                    <comment>Requests per minute Centraliza allows each API key, counted together for the store updates and the order and cart messages; 60 is the limit measured so far. 0 turns the local limit off: only Centraliza's own answer (429) holds requests back. While the legacy Centraliza modules are enabled, a value above 60 counts as 60: they keep their own limit of 60 in the same count.</comment>
+                </field>
+                <field id="bulk_quota_floor" translate="label comment" type="text" sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
+                    <label>Requests Kept For Messages</label>
+                    <backend_model>Centraliza\Connector\Messaging\Model\Config\Backend\BulkQuotaFloor</backend_model>
+                    <validate>required-entry validate-digits</validate>
+                    <comment>Store updates stop for the minute when this many requests of the limit are left. From 21 to one under the limit, so they always stop before abandoned-cart reminders, which stop with 20 left.</comment>
+                    <depends>
+                        <field id="request_limit" negative="1">0</field>
+                    </depends>
                 </field>
             </group>
         </section>

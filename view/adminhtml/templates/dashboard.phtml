@@ -7,13 +7,11 @@
 declare(strict_types=1);
 
 $websiteName = $block->getWebsiteName();
-$circuit = $block->getCircuit();
-$queue = $block->getQueue();
-$quarantined = $block->getQuarantined();
-$lastDay = $block->getLastDay();
 $workspace = $block->getCheckedWorkspace();
 $limit = $block->getRequestLimit();
 $formKey = $block->getFormKey();
+$health = $block->getHealthConfig();
+$rangeNames = ['1h' => __('1 h'), '6h' => __('6 h'), '24h' => __('24 h'), '7d' => __('7 days'), '30d' => __('30 days')];
 ?>
 <style>
     .centraliza-dashboard section { margin-bottom: 3rem; }
@@ -26,114 +24,382 @@ $formKey = $block->getFormKey();
     .centraliza-dashboard .centraliza-warn { color: #eb5202; }
     .centraliza-dashboard .centraliza-bad { color: #e22626; }
     .centraliza-dashboard form { display: inline; }
+    /* Author display rules below (.cz-badge, .cz-tile form, ...) would otherwise beat the [hidden] attribute. */
+    .centraliza-dashboard [hidden] { display: none !important; }
     .centraliza-dashboard .data-grid td { vertical-align: middle; }
     .centraliza-dashboard .centraliza-links a { margin-right: 2rem; }
+
+    /* Health panel. Status colours always come with an icon and a word. */
+    .cz-health { --cz-good: #0ca30c; --cz-warn: #fab219; --cz-bad: #d03b3b; --cz-off: #898781;
+        --cz-ink: #303030; --cz-ink-2: #52514e; --cz-muted: #6f6e69; --cz-line: #e3e3e3; --cz-surface: #fff; }
+    .cz-top { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: flex-start; justify-content: space-between; margin-bottom: 2rem; }
+    .cz-verdict { flex: 1 1 48rem; display: flex; gap: 1.4rem; align-items: flex-start; background: var(--cz-surface);
+        border: 1px solid var(--cz-line); border-left: 6px solid var(--cz-good); padding: 1.6rem 2rem; }
+    .cz-verdict[data-level="warn"] { border-left-color: var(--cz-warn); }
+    .cz-verdict[data-level="bad"] { border-left-color: var(--cz-bad); }
+    .cz-verdict[data-level="off"] { border-left-color: var(--cz-off); }
+    .cz-verdict-icon { flex: none; width: 3.6rem; height: 3.6rem; border-radius: 50%; display: flex; align-items: center;
+        justify-content: center; font-size: 2rem; font-weight: 700; color: #fff; background: var(--cz-good); }
+    .cz-verdict[data-level="warn"] .cz-verdict-icon { background: var(--cz-warn); color: #0b0b0b; }
+    .cz-verdict[data-level="bad"] .cz-verdict-icon { background: var(--cz-bad); }
+    .cz-verdict[data-level="off"] .cz-verdict-icon { background: var(--cz-off); }
+    .centraliza-dashboard .cz-verdict-title { font-size: 2.2rem; margin: .2rem 0 .6rem; }
+    .cz-reasons { list-style: none; margin: 0; padding: 0; }
+    .cz-reasons li { margin: 0 0 .5rem; padding-left: 1.8rem; position: relative; color: var(--cz-ink); }
+    .cz-reasons li::before { content: ''; position: absolute; left: 0; top: .55em; width: .8rem; height: .8rem; border-radius: 50%; background: var(--cz-good); }
+    .cz-reasons li[data-level="warn"]::before { background: var(--cz-warn); }
+    .cz-reasons li[data-level="bad"]::before { background: var(--cz-bad); }
+    .cz-reasons li[data-level="off"]::before { background: var(--cz-off); }
+    .cz-reasons a { margin-left: .6rem; }
+    .cz-controls { display: flex; flex-direction: column; gap: 1rem; align-items: flex-end; }
+    .cz-live { display: flex; align-items: center; gap: .8rem; color: var(--cz-ink-2); }
+    .cz-dot { width: 1rem; height: 1rem; border-radius: 50%; background: var(--cz-good); box-shadow: 0 0 0 0 rgba(12, 163, 12, .5); }
+    .cz-live[data-state="live"] .cz-dot { animation: cz-pulse 2s infinite; }
+    .cz-live[data-state="paused"] .cz-dot, .cz-live[data-state="idle"] .cz-dot { background: var(--cz-off); }
+    .cz-live[data-state="retrying"] .cz-dot { background: var(--cz-warn); }
+    .cz-live[data-state="expired"] .cz-dot { background: var(--cz-bad); }
+    @keyframes cz-pulse { 0% { box-shadow: 0 0 0 0 rgba(12, 163, 12, .5); } 70% { box-shadow: 0 0 0 .8rem rgba(12, 163, 12, 0); } 100% { box-shadow: 0 0 0 0 rgba(12, 163, 12, 0); } }
+    @media (prefers-reduced-motion: reduce) { .cz-live[data-state="live"] .cz-dot { animation: none; } }
+    .cz-badge { display: inline-block; background: var(--cz-warn); color: #0b0b0b; font-size: 1.2rem; font-weight: 600; padding: .2rem .8rem; border-radius: .4rem; }
+    .cz-ranges { display: inline-flex; border: 1px solid #adadad; }
+    .cz-ranges button { border: 0; border-right: 1px solid #adadad; background: #fff; padding: .6rem 1.2rem; font-size: 1.3rem; cursor: pointer; }
+    .cz-ranges button:last-child { border-right: 0; }
+    .cz-ranges button[aria-pressed="true"] { background: #514943; color: #fff; }
+    .centraliza-dashboard .cz-subtitle { font-size: 1.5rem; font-weight: 600; color: var(--cz-ink-2); margin: 0 0 .8rem; }
+
+    /* The three capability cards: what the module does for the store. */
+    .cz-caps { display: grid; grid-template-columns: repeat(auto-fit, minmax(28rem, 1fr)); gap: 1rem; margin-bottom: 2.4rem; }
+    .cz-cap { background: var(--cz-surface); border: 1px solid var(--cz-line); border-top: 4px solid var(--cz-good); padding: 1.6rem 1.8rem; }
+    .cz-cap[data-level="warn"] { border-top-color: var(--cz-warn); }
+    .cz-cap[data-level="bad"] { border-top-color: var(--cz-bad); }
+    .cz-cap[data-level="off"] { border-top-color: var(--cz-off); }
+    .cz-cap-head { display: flex; align-items: center; gap: .8rem; margin-bottom: 1rem; }
+    .cz-cap-dot { flex: none; width: 1.2rem; height: 1.2rem; border-radius: 50%; background: var(--cz-good); }
+    .cz-cap[data-level="warn"] .cz-cap-dot { background: var(--cz-warn); }
+    .cz-cap[data-level="bad"] .cz-cap-dot { background: var(--cz-bad); }
+    .cz-cap[data-level="off"] .cz-cap-dot { background: var(--cz-off); }
+    .centraliza-dashboard .cz-cap-head h3 { font-size: 1.6rem; font-weight: 600; margin: 0; color: var(--cz-ink); }
+    .cz-cap-main { font-size: 2.2rem; font-weight: 600; color: var(--cz-ink); line-height: 1.2; margin-bottom: .6rem; }
+    .cz-cap-lines { list-style: none; margin: 0 0 .8rem; padding: 0; color: var(--cz-ink-2); font-size: 1.3rem; }
+    .cz-cap-lines li { margin: .2rem 0; }
+    .cz-cap-foot { color: var(--cz-muted); font-size: 1.2rem; border-top: 1px solid var(--cz-line); padding-top: .8rem; display: flex; justify-content: space-between; gap: 1rem; }
+
+    .cz-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; margin-bottom: 2rem; }
+    .cz-tile { background: var(--cz-surface); border: 1px solid var(--cz-line); border-top: 3px solid transparent; padding: 1.2rem 1.4rem; min-height: 9.6rem; }
+    .cz-tile[data-level="ok"] { border-top-color: var(--cz-good); }
+    .cz-tile[data-level="warn"] { border-top-color: var(--cz-warn); }
+    .cz-tile[data-level="bad"] { border-top-color: var(--cz-bad); }
+    .cz-label { color: var(--cz-muted); font-size: 1.25rem; margin-bottom: .4rem; }
+    .cz-value { font-size: 2.6rem; font-weight: 600; color: var(--cz-ink); line-height: 1.2; }
+    .cz-value small { font-size: 1.4rem; font-weight: 400; }
+    .cz-sub { color: var(--cz-ink-2); font-size: 1.2rem; margin-top: .4rem; }
+    .cz-tile form { display: block; margin-top: .6rem; }
+    .cz-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(32rem, 1fr)); gap: 1rem; margin-bottom: 2rem; }
+    .cz-chart { background: var(--cz-surface); border: 1px solid var(--cz-line); padding: 1.2rem 1.4rem; margin: 0; position: relative; }
+    .cz-chart-wide { grid-column: 1 / -1; }
+    .cz-chart figcaption { font-weight: 600; color: var(--cz-ink); margin-bottom: .2rem; }
+    .cz-chart .cz-hint { color: var(--cz-muted); font-size: 1.2rem; margin: 0 0 .6rem; }
+    .cz-canvas { position: relative; height: 22rem; }
+    .cz-chart-wide .cz-canvas { height: 28rem; }
+    .cz-empty { position: absolute; left: 0; right: 0; top: 50%; text-align: center; color: var(--cz-muted); margin: 0; pointer-events: none; }
+    .cz-tables { display: grid; grid-template-columns: repeat(auto-fit, minmax(42rem, 1fr)); gap: 2rem; margin-bottom: 2rem; }
+    .cz-tables .data-grid td, .cz-problems .data-grid td { font-variant-numeric: tabular-nums; }
+    .cz-chip { display: inline-flex; align-items: center; gap: .5rem; }
+    .cz-chip::before { content: ''; width: .8rem; height: .8rem; border-radius: 50%; background: var(--cz-good); }
+    .cz-chip[data-level="warn"]::before { background: var(--cz-warn); }
+    .cz-chip[data-level="bad"]::before { background: var(--cz-bad); }
+    .cz-chip[data-level="off"]::before { background: var(--cz-off); }
+    .cz-bar { display: inline-block; vertical-align: middle; width: 8rem; height: .8rem; border-radius: .4rem; background: #f0efec; overflow: hidden; margin-right: .6rem; }
+    .cz-bar span { display: block; height: 100%; background: var(--cz-good); }
+    .cz-detail { color: var(--cz-ink-2); word-break: break-word; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .cz-num { text-align: right; }
+
+    /* Value for the business: what Centraliza recovers. */
+    .centraliza-dashboard .cz-section-hint { color: var(--cz-muted); font-size: 1.2rem; margin: 0 0 1rem; }
+    .cz-value-tiles .cz-tile[data-tile="revenue"] { border-top-color: var(--cz-good); }
+    .cz-spark { height: 2.8rem; margin-top: .6rem; }
+    .cz-spark svg { width: 100%; height: 100%; display: block; overflow: visible; }
+    .cz-value-row { display: grid; grid-template-columns: 2fr 1fr; gap: 1rem; margin-bottom: 2rem; align-items: start; }
+    @media (max-width: 1000px) { .cz-value-row { grid-template-columns: 1fr; } }
+    .cz-funnel { background: var(--cz-surface); border: 1px solid var(--cz-line); padding: 1.2rem 1.4rem; }
+    .centraliza-dashboard .cz-funnel-title { font-size: 1.5rem; font-weight: 600; color: var(--cz-ink); margin: 0 0 1rem; }
+    .cz-funnel-stages { list-style: none; margin: 0; padding: 0; }
+    .cz-funnel-stage { margin-bottom: 1rem; }
+    .cz-funnel-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-bottom: .3rem; }
+    .cz-funnel-name { color: var(--cz-ink-2); font-size: 1.3rem; }
+    .cz-funnel-count { font-weight: 600; color: var(--cz-ink); font-variant-numeric: tabular-nums; }
+    .cz-funnel-track { height: 1.2rem; border-radius: .6rem; background: #f0efec; overflow: hidden; }
+    .cz-funnel-fill { height: 100%; background: var(--cz-primary, #2a78d6); border-radius: .6rem; min-width: .3rem; }
+    .cz-funnel-stage:last-child .cz-funnel-fill { background: var(--cz-good); }
+    .cz-funnel-conv { color: var(--cz-muted); font-size: 1.1rem; margin-top: .2rem; }
+
+    /* Technical details: everything an engineer needs, folded away from the merchant. */
+    .cz-tech { margin-top: 1rem; border: 1px solid var(--cz-line); background: #fbfbfa; }
+    .cz-tech > summary { cursor: pointer; padding: 1.2rem 1.6rem; font-weight: 600; color: var(--cz-ink-2); list-style: none; }
+    .cz-tech > summary::-webkit-details-marker { display: none; }
+    .cz-tech > summary::before { content: '▸'; margin-right: .8rem; color: var(--cz-muted); }
+    .cz-tech[open] > summary::before { content: '▾'; }
+    .cz-tech-body { padding: 0 1.6rem 1.6rem; }
 </style>
 <div class="centraliza-dashboard">
-    <p class="centraliza-links">
-        <a href="<?= $escaper->escapeUrl($block->getPendingUrl()) ?>"><?= $escaper->escapeHtml(__('See the pending events')) ?></a>
-        <a href="<?= $escaper->escapeUrl($block->getDeliveriesUrl()) ?>"><?= $escaper->escapeHtml(__('See the sent requests')) ?></a>
-        <a href="<?= $escaper->escapeUrl($block->getConfigUrl()) ?>"><?= $escaper->escapeHtml(__('Configuration')) ?></a>
-    </p>
+    <section class="cz-health" id="centraliza-health" aria-live="polite">
+        <div class="cz-top">
+            <div class="cz-verdict" data-role="verdict" data-level="off">
+                <span class="cz-verdict-icon" data-role="verdict-icon" aria-hidden="true">…</span>
+                <div>
+                    <h2 class="cz-verdict-title" data-role="verdict-title"><?= $escaper->escapeHtml(__('Centraliza status')) ?></h2>
+                    <ul class="cz-reasons" data-role="reasons"></ul>
+                </div>
+            </div>
+            <div class="cz-controls">
+                <div class="cz-live" data-role="live" data-state="live">
+                    <span class="cz-dot" aria-hidden="true"></span>
+                    <span data-role="live-text"><?= $escaper->escapeHtml(__('Live view')) ?></span>
+                    <span class="cz-badge" data-role="test-mode" hidden><?= $escaper->escapeHtml(__('Test mode')) ?></span>
+                    <button type="button" class="action-secondary" data-role="pause"><span><?= $escaper->escapeHtml(__('Pause')) ?></span></button>
+                </div>
+                <div class="cz-ranges" role="group" aria-label="<?= $escaper->escapeHtmlAttr(__('Period')) ?>">
+                    <?php foreach ($rangeNames as $code => $name): ?>
+                        <button type="button" data-range="<?= $escaper->escapeHtmlAttr($code) ?>"
+                                aria-pressed="<?= $code === $health['range'] ? 'true' : 'false' ?>"><?= $escaper->escapeHtml($name) ?></button>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+        </div>
 
-    <section>
-        <h2><?= $escaper->escapeHtml(__('Connection')) ?></h2>
-        <?php if ($websiteName === null): ?>
-            <div class="message message-warning">
-                <?= $escaper->escapeHtml(__('No website reports to Centraliza. Set "Report changes to Centraliza" to Yes on one website in the configuration.')) ?>
+        <div class="cz-caps">
+            <div class="cz-cap" data-cap="sync" data-level="off">
+                <div class="cz-cap-head"><span class="cz-cap-dot" aria-hidden="true"></span><h3><?= $escaper->escapeHtml(__('Store sync')) ?></h3></div>
+                <div class="cz-cap-main" data-main>—</div>
+                <ul class="cz-cap-lines">
+                    <li data-line="way"></li>
+                    <li data-line="notsent"></li>
+                </ul>
+                <div class="cz-cap-foot"><span data-foot></span></div>
             </div>
-        <?php endif; ?>
-        <dl class="centraliza-status">
-            <div class="centraliza-card">
-                <dt><?= $escaper->escapeHtml(__('Website')) ?></dt>
-                <dd><?= $escaper->escapeHtml($websiteName ?? '—') ?></dd>
+            <div class="cz-cap" data-cap="notif" data-level="ok">
+                <div class="cz-cap-head"><span class="cz-cap-dot" aria-hidden="true"></span><h3><?= $escaper->escapeHtml(__('Order notifications')) ?></h3></div>
+                <div class="cz-cap-main" data-main>—</div>
+                <ul class="cz-cap-lines">
+                    <li data-line="waiting"></li>
+                    <li data-line="failed"></li>
+                </ul>
+                <div class="cz-cap-foot"><a href="<?= $escaper->escapeUrl($block->getUrl('centraliza_connector/ordernotification/index')) ?>"><?= $escaper->escapeHtml(__('See the notifications')) ?></a></div>
             </div>
-            <div class="centraliza-card">
-                <dt><?= $escaper->escapeHtml(__('Environment')) ?></dt>
-                <dd><?= $escaper->escapeHtml($block->getEnvironment() === 'staging' ? 'Staging (app.centraliza.dev)' : 'Production (app.centraliza.ai)') ?></dd>
+            <div class="cz-cap" data-cap="cart" data-level="ok">
+                <div class="cz-cap-head"><span class="cz-cap-dot" aria-hidden="true"></span><h3><?= $escaper->escapeHtml(__('Cart recovery')) ?></h3></div>
+                <div class="cz-cap-main" data-main>—</div>
+                <ul class="cz-cap-lines">
+                    <li data-line="clicks"></li>
+                    <li data-line="waiting"></li>
+                </ul>
+                <div class="cz-cap-foot"><a href="<?= $escaper->escapeUrl($block->getUrl('centraliza_connector/abandonedcart/index')) ?>"><?= $escaper->escapeHtml(__('See the abandoned carts')) ?></a></div>
             </div>
-            <div class="centraliza-card">
-                <dt><?= $escaper->escapeHtml(__('Mode')) ?></dt>
-                <dd class="<?= $block->isLive() ? 'centraliza-ok' : 'centraliza-warn' ?>">
-                    <?= $escaper->escapeHtml($block->isLive() ? __('Live') : __('Simulation (nothing is sent)')) ?>
-                </dd>
+        </div>
+
+        <h3 class="cz-subtitle"><?= $escaper->escapeHtml(__('In the period')) ?></h3>
+        <div class="cz-tiles">
+            <div class="cz-tile" data-tile="updates">
+                <div class="cz-label"><?= $escaper->escapeHtml(__('Store updates')) ?></div>
+                <div class="cz-value" data-value>—</div><div class="cz-sub" data-sub></div>
             </div>
-            <div class="centraliza-card">
-                <dt><?= $escaper->escapeHtml(__('API key')) ?></dt>
-                <dd class="<?= $workspace !== null ? 'centraliza-ok' : 'centraliza-warn' ?>">
-                    <?= $escaper->escapeHtml($workspace !== null ? __('Checked: %1', $workspace) : __('Not checked')) ?>
-                </dd>
+            <div class="cz-tile" data-tile="synced">
+                <div class="cz-label"><?= $escaper->escapeHtml(__('Synced with Centraliza')) ?></div>
+                <div class="cz-value" data-value>—</div><div class="cz-sub" data-sub></div>
             </div>
-            <div class="centraliza-card">
-                <dt><?= $escaper->escapeHtml(__('Channel ID')) ?></dt>
-                <dd class="<?= $block->getChannelId() !== '' ? '' : 'centraliza-bad' ?>" style="font-size: 1.3rem; word-break: break-all;">
-                    <?= $escaper->escapeHtml($block->getChannelId() !== '' ? $block->getChannelId() : __('Not set')) ?>
-                </dd>
+            <div class="cz-tile" data-tile="messages">
+                <div class="cz-label"><?= $escaper->escapeHtml(__('WhatsApp messages')) ?></div>
+                <div class="cz-value" data-value>—</div><div class="cz-sub" data-sub></div>
             </div>
-            <div class="centraliza-card">
-                <dt><?= $escaper->escapeHtml(__('Request limit')) ?></dt>
-                <dd><?= $escaper->escapeHtml($limit === null ? __('Off') : __('%1 per minute', $limit)) ?></dd>
+            <div class="cz-tile" data-tile="attention">
+                <div class="cz-label"><?= $escaper->escapeHtml(__('Need attention')) ?></div>
+                <div class="cz-value" data-value>—</div><div class="cz-sub" data-sub></div>
             </div>
-            <div class="centraliza-card">
-                <dt><?= $escaper->escapeHtml(__('Circuit breaker')) ?></dt>
-                <dd class="<?= $circuit['status'] === 'closed' ? 'centraliza-ok' : 'centraliza-bad' ?>">
-                    <?= $escaper->escapeHtml(match ($circuit['status']) {
-                        'closed' => __('Closed (sending)'),
-                        'half_open' => __('Testing Centraliza'),
-                        default => __('Open (Centraliza unavailable)'),
-                    }) ?>
-                </dd>
+        </div>
+
+        <h3 class="cz-subtitle"><?= $escaper->escapeHtml(__('Value for the business')) ?></h3>
+        <p class="cz-section-hint"><?= $escaper->escapeHtml(__('Recovery happens over time: the customer comes back hours or days after the reminder, so short periods show low numbers.')) ?></p>
+        <div class="cz-tiles cz-value-tiles">
+            <div class="cz-tile" data-tile="revenue">
+                <div class="cz-label"><?= $escaper->escapeHtml(__('Recovered revenue')) ?></div>
+                <div class="cz-value" data-value>—</div>
+                <div class="cz-spark" data-spark="revenue"></div>
+                <div class="cz-sub" data-sub></div>
             </div>
-            <div class="centraliza-card">
-                <dt><?= $escaper->escapeHtml(__('On the queue')) ?></dt>
-                <dd>
-                    <?php if ($queue === null): ?>
-                        <?= $escaper->escapeHtml(__('See RabbitMQ')) ?>
-                    <?php else: ?>
-                        <?= $escaper->escapeHtml(__('%1 real time · %2 bulk', $queue['realtime'] ?? 0, $queue['bulk'] ?? 0)) ?>
-                        <?php $oldestMinutes = $block->getOldestWaitingMinutes(); ?>
-                        <?php if ($oldestMinutes !== null): ?>
-                            <br/><span style="font-size: 1.2rem; font-weight: normal;"><?= $escaper->escapeHtml(__('oldest waiting for %1 min', $oldestMinutes)) ?>
-                            · <a href="<?= $escaper->escapeUrl($block->getPendingUrl()) ?>"><?= $escaper->escapeHtml(__('see them')) ?></a></span>
-                        <?php endif; ?>
-                    <?php endif; ?>
-                </dd>
+            <div class="cz-tile" data-tile="recovered_orders">
+                <div class="cz-label"><?= $escaper->escapeHtml(__('Recovered orders')) ?></div>
+                <div class="cz-value" data-value>—</div>
+                <div class="cz-spark" data-spark="orders"></div>
             </div>
-            <div class="centraliza-card">
-                <dt><?= $escaper->escapeHtml(__('Waiting for a new attempt')) ?></dt>
-                <dd><?= (int)$block->getHeld() ?></dd>
+            <div class="cz-tile" data-tile="recovery_rate">
+                <div class="cz-label"><?= $escaper->escapeHtml(__('Recovery rate')) ?></div>
+                <div class="cz-value" data-value>—</div>
+                <div class="cz-sub" data-sub></div>
             </div>
-            <div class="centraliza-card">
-                <dt><?= $escaper->escapeHtml(__('Quarantine')) ?></dt>
-                <dd class="<?= $quarantined > 0 ? 'centraliza-bad' : 'centraliza-ok' ?>">
-                    <?= (int)$quarantined ?>
-                    <?php if ($quarantined > 0): ?>
-                        <form method="post" action="<?= $escaper->escapeUrl($block->getRetryQuarantineUrl()) ?>"
-                              data-mage-init='<?= $escaper->escapeHtmlAttr(json_encode(['Centraliza_Connector/js/confirm-form' => ['message' => (string)__('Send the %1 quarantined event(s) again?', $quarantined)]])) ?>'>
+            <div class="cz-tile" data-tile="reach">
+                <div class="cz-label"><?= $escaper->escapeHtml(__('WhatsApp reach')) ?></div>
+                <div class="cz-value" data-value>—</div>
+                <div class="cz-spark" data-spark="reach"></div>
+                <div class="cz-sub" data-sub></div>
+            </div>
+        </div>
+        <div class="cz-value-row">
+            <figure class="cz-chart">
+                <figcaption><?= $escaper->escapeHtml(__('Recovered by Centraliza')) ?></figcaption>
+                <p class="cz-hint"><?= $escaper->escapeHtml(__('Revenue from carts recovered through the link, over the period.')) ?></p>
+                <div class="cz-canvas"><canvas data-chart="value" role="img" aria-label="<?= $escaper->escapeHtmlAttr(__('Recovered by Centraliza')) ?>"></canvas>
+                    <p class="cz-empty" data-empty="value" hidden><?= $escaper->escapeHtml(__('Nothing in this period.')) ?></p></div>
+            </figure>
+            <div class="cz-funnel">
+                <h4 class="cz-funnel-title"><?= $escaper->escapeHtml(__('Recovery funnel')) ?></h4>
+                <ul class="cz-funnel-stages" data-role="funnel"></ul>
+            </div>
+        </div>
+
+        <details class="cz-tech">
+            <summary><?= $escaper->escapeHtml(__('Technical details')) ?></summary>
+            <div class="cz-tech-body">
+                <h3 class="cz-subtitle"><?= $escaper->escapeHtml(__('Right now')) ?></h3>
+                <div class="cz-tiles">
+                    <div class="cz-tile" data-tile="queue">
+                        <div class="cz-label"><?= $escaper->escapeHtml(__('On the queue')) ?></div>
+                        <div class="cz-value" data-value>—</div><div class="cz-sub" data-sub></div>
+                    </div>
+                    <div class="cz-tile" data-tile="held">
+                        <div class="cz-label"><?= $escaper->escapeHtml(__('Waiting for a new attempt')) ?></div>
+                        <div class="cz-value" data-value>—</div><div class="cz-sub" data-sub></div>
+                    </div>
+                    <div class="cz-tile" data-tile="quarantine">
+                        <div class="cz-label"><?= $escaper->escapeHtml(__('Quarantine')) ?></div>
+                        <div class="cz-value" data-value>—</div><div class="cz-sub" data-sub></div>
+                        <form method="post" action="<?= $escaper->escapeUrl($block->getRetryQuarantineUrl()) ?>" data-role="quarantine-form" hidden
+                              data-mage-init='<?= $escaper->escapeHtmlAttr(json_encode(['Centraliza_Connector/js/confirm-form' => ['message' => (string)__('Send the quarantined events again?')]])) ?>'>
                             <input type="hidden" name="form_key" value="<?= $escaper->escapeHtmlAttr($formKey) ?>"/>
-                            <button type="submit" class="action-secondary" style="margin-left: 1rem;"><span><?= $escaper->escapeHtml(__('Send again')) ?></span></button>
+                            <button type="submit" class="action-secondary"><span><?= $escaper->escapeHtml(__('Send again')) ?></span></button>
                         </form>
-                    <?php endif; ?>
-                </dd>
+                    </div>
+                    <div class="cz-tile" data-tile="circuit">
+                        <div class="cz-label"><?= $escaper->escapeHtml(__('Circuit breaker')) ?></div>
+                        <div class="cz-value" data-value style="font-size: 1.8rem;">—</div><div class="cz-sub" data-sub></div>
+                    </div>
+                    <div class="cz-tile" data-tile="send">
+                        <div class="cz-label"><?= $escaper->escapeHtml(__('Send time')) ?></div>
+                        <div class="cz-value" data-value>—</div><div class="cz-sub" data-sub></div>
+                    </div>
+                    <div class="cz-tile" data-tile="lag">
+                        <div class="cz-label"><?= $escaper->escapeHtml(__('Delay until Centraliza')) ?></div>
+                        <div class="cz-value" data-value>—</div><div class="cz-sub" data-sub></div>
+                    </div>
+                </div>
+
+                <div class="cz-charts">
+                    <figure class="cz-chart">
+                        <figcaption><?= $escaper->escapeHtml(__('What comes back')) ?></figcaption>
+                        <p class="cz-hint"><?= $escaper->escapeHtml(__('Delivery callbacks of Centraliza and visits to the cart link.')) ?></p>
+                        <div class="cz-canvas"><canvas data-chart="inbound" role="img" aria-label="<?= $escaper->escapeHtmlAttr(__('What comes back')) ?>"></canvas>
+                            <p class="cz-empty" data-empty="inbound" hidden><?= $escaper->escapeHtml(__('Nothing in this period.')) ?></p></div>
+                    </figure>
+                    <figure class="cz-chart">
+                        <figcaption><?= $escaper->escapeHtml(__('Send time of the events (ms)')) ?></figcaption>
+                        <p class="cz-hint"><?= $escaper->escapeHtml(__('How long Centraliza took to answer each event.')) ?></p>
+                        <div class="cz-canvas"><canvas data-chart="latency" role="img" aria-label="<?= $escaper->escapeHtmlAttr(__('Send time of the events (ms)')) ?>"></canvas>
+                            <p class="cz-empty" data-empty="latency" hidden><?= $escaper->escapeHtml(__('Nothing in this period.')) ?></p></div>
+                    </figure>
+                </div>
+
+                <div class="cz-tables">
+                    <div>
+                        <h3 class="cz-subtitle"><?= $escaper->escapeHtml(__('By type, in the period')) ?></h3>
+                        <table class="data-grid">
+                            <thead>
+                            <tr>
+                                <th class="data-grid-th"><?= $escaper->escapeHtml(__('Type')) ?></th>
+                                <th class="data-grid-th cz-num"><?= $escaper->escapeHtml(__('In')) ?></th>
+                                <th class="data-grid-th cz-num"><?= $escaper->escapeHtml(__('Out')) ?></th>
+                                <th class="data-grid-th cz-num"><?= $escaper->escapeHtml(__('Failures')) ?></th>
+                                <th class="data-grid-th"><?= $escaper->escapeHtml(__('Success rate')) ?></th>
+                                <th class="data-grid-th cz-num"><?= $escaper->escapeHtml(__('Average ms')) ?></th>
+                            </tr>
+                            </thead>
+                            <tbody data-role="types"></tbody>
+                        </table>
+                    </div>
+                    <div>
+                        <h3 class="cz-subtitle"><?= $escaper->escapeHtml(__('Cron jobs of the module')) ?></h3>
+                        <table class="data-grid">
+                            <thead>
+                            <tr>
+                                <th class="data-grid-th"><?= $escaper->escapeHtml(__('Job')) ?></th>
+                                <th class="data-grid-th"><?= $escaper->escapeHtml(__('Last run')) ?></th>
+                                <th class="data-grid-th"><?= $escaper->escapeHtml(__('Status')) ?></th>
+                            </tr>
+                            </thead>
+                            <tbody data-role="cron"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="cz-problems">
+                    <h3 class="cz-subtitle"><?= $escaper->escapeHtml(__('Recent failures (24 h)')) ?></h3>
+                    <table class="data-grid">
+                        <thead>
+                        <tr>
+                            <th class="data-grid-th"><?= $escaper->escapeHtml(__('When')) ?></th>
+                            <th class="data-grid-th"><?= $escaper->escapeHtml(__('Source')) ?></th>
+                            <th class="data-grid-th"><?= $escaper->escapeHtml(__('Type')) ?></th>
+                            <th class="data-grid-th"><?= $escaper->escapeHtml(__('Result')) ?></th>
+                            <th class="data-grid-th"><?= $escaper->escapeHtml(__('HTTP')) ?></th>
+                            <th class="data-grid-th"><?= $escaper->escapeHtml(__('Detail')) ?></th>
+                        </tr>
+                        </thead>
+                        <tbody data-role="problems"></tbody>
+                    </table>
+                </div>
+
+                <h3 class="cz-subtitle"><?= $escaper->escapeHtml(__('Connection')) ?></h3>
+                <dl class="centraliza-status">
+                    <div class="centraliza-card">
+                        <dt><?= $escaper->escapeHtml(__('Website')) ?></dt>
+                        <dd><?= $escaper->escapeHtml($websiteName ?? '—') ?></dd>
+                    </div>
+                    <div class="centraliza-card">
+                        <dt><?= $escaper->escapeHtml(__('Environment')) ?></dt>
+                        <dd><?= $escaper->escapeHtml($block->getEnvironment() === 'staging' ? 'Staging (app.centraliza.dev)' : 'Production (app.centraliza.ai)') ?></dd>
+                    </div>
+                    <div class="centraliza-card">
+                        <dt><?= $escaper->escapeHtml(__('Mode')) ?></dt>
+                        <dd class="<?= $block->isLive() ? 'centraliza-ok' : 'centraliza-warn' ?>">
+                            <?= $escaper->escapeHtml($block->isLive() ? __('Live') : __('Simulation (nothing is sent)')) ?>
+                        </dd>
+                    </div>
+                    <div class="centraliza-card">
+                        <dt><?= $escaper->escapeHtml(__('API key')) ?></dt>
+                        <dd class="<?= $workspace !== null ? 'centraliza-ok' : 'centraliza-warn' ?>">
+                            <?= $escaper->escapeHtml($workspace !== null ? __('Checked: %1', $workspace) : __('Not checked')) ?>
+                        </dd>
+                    </div>
+                    <div class="centraliza-card">
+                        <dt><?= $escaper->escapeHtml(__('Channel ID')) ?></dt>
+                        <dd class="<?= $block->getChannelId() !== '' ? '' : 'centraliza-bad' ?>" style="font-size: 1.3rem; word-break: break-all;">
+                            <?= $escaper->escapeHtml($block->getChannelId() !== '' ? $block->getChannelId() : __('Not set')) ?>
+                        </dd>
+                    </div>
+                    <div class="centraliza-card">
+                        <dt><?= $escaper->escapeHtml(__('Request limit')) ?></dt>
+                        <dd><?= $escaper->escapeHtml($limit === null ? __('Off') : __('%1 per minute', $limit)) ?></dd>
+                    </div>
+                </dl>
+                <p class="centraliza-links">
+                    <a href="<?= $escaper->escapeUrl($block->getPendingUrl()) ?>"><?= $escaper->escapeHtml(__('See the pending events')) ?></a>
+                    <a href="<?= $escaper->escapeUrl($block->getDeliveriesUrl()) ?>"><?= $escaper->escapeHtml(__('See the sent requests')) ?></a>
+                </p>
             </div>
-            <div class="centraliza-card">
-                <dt><?= $escaper->escapeHtml(__('Last 24 hours')) ?></dt>
-                <dd style="font-size: 1.3rem;">
-                    <?php if ($lastDay === []): ?>
-                        <?= $escaper->escapeHtml(__('No requests')) ?>
-                    <?php else: ?>
-                        <?php foreach ($lastDay as $outcome => $total): ?>
-                            <span class="<?= $outcome === 'accepted' ? 'centraliza-ok' : 'centraliza-bad' ?>"><?= $escaper->escapeHtml($outcome) ?>: <?= (int)$total ?></span><br/>
-                        <?php endforeach; ?>
-                    <?php endif; ?>
-                </dd>
-            </div>
-        </dl>
+        </details>
     </section>
 
     <section>
-        <h2><?= $escaper->escapeHtml(__('Send every record')) ?></h2>
-        <p><?= $escaper->escapeHtml(__('Each button puts every record of the entity covered by the website on the queue, as "<entity>.updated" events. The queue then sends them within the request limit, so a large entity takes a while: follow it in "On the queue" and in the sent requests.')) ?></p>
+        <h2><?= $escaper->escapeHtml(__('Send all data to Centraliza')) ?></h2>
+        <p><?= $escaper->escapeHtml(__('Each button sends every record of the entity to Centraliza, so it starts in sync. A large entity takes a while: follow it below and in the dashboard.')) ?></p>
         <table class="data-grid">
             <thead>
             <tr>
@@ -147,7 +413,7 @@ $formKey = $block->getFormKey();
             <?php foreach ($block->getStreams() as $stream): ?>
                 <?php $active = $stream['active']; ?>
                 <tr>
-                    <td><?= $escaper->escapeHtml($stream['label']) ?> <small>(<?= $escaper->escapeHtml($stream['code']) ?>)</small></td>
+                    <td><?= $escaper->escapeHtml($stream['label']) ?></td>
                     <td><?= $stream['count'] === null ? '—' : (int)$stream['count'] ?></td>
                     <td>
                         <?php if ($active === null): ?>
@@ -196,7 +462,7 @@ $formKey = $block->getFormKey();
                     <th class="data-grid-th">#</th>
                     <th class="data-grid-th"><?= $escaper->escapeHtml(__('Entity')) ?></th>
                     <th class="data-grid-th"><?= $escaper->escapeHtml(__('Status')) ?></th>
-                    <th class="data-grid-th"><?= $escaper->escapeHtml(__('On the queue')) ?></th>
+                    <th class="data-grid-th"><?= $escaper->escapeHtml(__('Sent')) ?></th>
                     <th class="data-grid-th"><?= $escaper->escapeHtml(__('Asked by')) ?></th>
                     <th class="data-grid-th"><?= $escaper->escapeHtml(__('Asked at')) ?></th>
                     <th class="data-grid-th"><?= $escaper->escapeHtml(__('Finished at')) ?></th>
@@ -224,3 +490,7 @@ $formKey = $block->getFormKey();
         <?php endif; ?>
     </section>
 </div>
+<script type="text/x-magento-init"><?= /* @noEscape */ json_encode(
+    ['#centraliza-health' => ['Centraliza_Connector/js/health' => $health]],
+    JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR
+) ?></script>

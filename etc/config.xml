@@ -14,6 +14,8 @@
                 <base_url_staging>https://api.centraliza.dev</base_url_staging>
                 <telemetry_log>0</telemetry_log>
                 <debug>0</debug>
+                <traffic_log>0</traffic_log>
+                <traffic_retention_hours>72</traffic_retention_hours>
             </general>
             <carts>
                 <guests>0</guests>

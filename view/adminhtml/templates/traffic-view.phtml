@@ -1,0 +1,105 @@
+<?php
+/**
+ * @var \Centraliza\Connector\Block\Adminhtml\TrafficView $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+
+declare(strict_types=1);
+
+$row = $block->getRow();
+?>
+<style>
+    .centraliza-traffic dl { display: grid; grid-template-columns: 18rem 1fr; gap: .6rem 1.5rem; margin-bottom: 2.5rem; }
+    .centraliza-traffic dt { color: #666; }
+    .centraliza-traffic dd { margin: 0; word-break: break-word; }
+    .centraliza-traffic h2 { font-size: 1.8rem; font-weight: 600; margin: 2.5rem 0 1rem; }
+    .centraliza-traffic pre { background: #f8f8f8; border: 1px solid #e3e3e3; padding: 1.2rem; max-height: 60rem; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 1.25rem; }
+    .centraliza-traffic .data-grid tr.centraliza-current td { font-weight: 600; background: #fffbe6; }
+</style>
+<div class="centraliza-traffic">
+    <p><a href="<?= $escaper->escapeUrl($block->getLiveUrl()) ?>">&larr; <?= $escaper->escapeHtml(__('Back to the traffic log')) ?></a></p>
+    <?php if ($row === null): ?>
+        <div class="message message-warning warning">
+            <div><?= $escaper->escapeHtml(__('This row no longer exists: traffic is kept for a few hours only.')) ?></div>
+        </div>
+    <?php else: ?>
+        <dl>
+            <dt><?= $escaper->escapeHtml(__('When')) ?></dt>
+            <dd><?= $escaper->escapeHtml($block->displayTime((string)$row['created_at'])) ?></dd>
+            <dt><?= $escaper->escapeHtml(__('Direction')) ?></dt>
+            <dd><?= $escaper->escapeHtml($block->directionLabel((string)$row['direction'])) ?></dd>
+            <dt><?= $escaper->escapeHtml(__('Kind')) ?></dt>
+            <dd><?= $escaper->escapeHtml($block->kindLabel((string)$row['kind'])) ?></dd>
+            <dt><?= $escaper->escapeHtml(__('Event')) ?></dt>
+            <dd><?= $escaper->escapeHtml((string)$row['type']) ?></dd>
+            <dt><?= $escaper->escapeHtml(__('Record')) ?></dt>
+            <dd><?= $escaper->escapeHtml((string)$row['record_key']) ?: '—' ?></dd>
+            <dt><?= $escaper->escapeHtml(__('Origin')) ?></dt>
+            <dd><?= $escaper->escapeHtml((string)$row['origin']) ?: '—' ?></dd>
+            <dt><?= $escaper->escapeHtml(__('Result')) ?></dt>
+            <dd><?= $escaper->escapeHtml(trim((string)$row['outcome'] . ((string)$row['action'] !== '' ? ' → ' . $row['action'] : ''))) ?></dd>
+            <dt><?= $escaper->escapeHtml(__('HTTP')) ?></dt>
+            <dd><?= $escaper->escapeHtml((string)($row['http_status'] ?? '—')) ?></dd>
+            <dt><?= $escaper->escapeHtml(__('Duration (ms)')) ?></dt>
+            <dd><?= $escaper->escapeHtml((string)($row['duration_ms'] ?? '—')) ?></dd>
+            <dt><?= $escaper->escapeHtml(__('Mode')) ?></dt>
+            <dd><?= $escaper->escapeHtml(trim((string)$row['mode'] . ' · ' . (string)$row['environment'], ' ·')) ?></dd>
+            <dt><?= $escaper->escapeHtml(__('Detail')) ?></dt>
+            <dd><?= $escaper->escapeHtml((string)$row['detail']) ?: '—' ?></dd>
+            <dt><?= $escaper->escapeHtml(__('Idempotency Key')) ?></dt>
+            <dd><?= $escaper->escapeHtml((string)$row['idempotency_key']) ?: '—' ?></dd>
+        </dl>
+
+        <?php $chain = $block->getChain(); ?>
+        <?php if (count($chain) > 1): ?>
+            <h2><?= $escaper->escapeHtml(__('The whole event')) ?></h2>
+            <table class="data-grid">
+                <thead>
+                    <tr>
+                        <th class="data-grid-th"><?= $escaper->escapeHtml(__('When')) ?></th>
+                        <th class="data-grid-th"><?= $escaper->escapeHtml(__('Direction')) ?></th>
+                        <th class="data-grid-th"><?= $escaper->escapeHtml(__('Kind')) ?></th>
+                        <th class="data-grid-th"><?= $escaper->escapeHtml(__('Origin')) ?></th>
+                        <th class="data-grid-th"><?= $escaper->escapeHtml(__('Result')) ?></th>
+                        <th class="data-grid-th"><?= $escaper->escapeHtml(__('HTTP')) ?></th>
+                        <th class="data-grid-th"><?= $escaper->escapeHtml(__('Detail')) ?></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($chain as $link): ?>
+                        <tr class="<?= (int)$link['traffic_id'] === (int)$row['traffic_id'] ? 'centraliza-current' : '' ?>">
+                            <td><a href="<?= $escaper->escapeUrl($block->getViewUrl((int)$link['traffic_id'])) ?>"><?= $escaper->escapeHtml($block->displayTime((string)$link['created_at'])) ?></a></td>
+                            <td><?= $escaper->escapeHtml($block->directionLabel((string)$link['direction'])) ?></td>
+                            <td><?= $escaper->escapeHtml($block->kindLabel((string)$link['kind'])) ?></td>
+                            <td><?= $escaper->escapeHtml((string)$link['origin']) ?></td>
+                            <td><?= $escaper->escapeHtml(trim((string)$link['outcome'] . ((string)$link['action'] !== '' ? ' → ' . $link['action'] : ''))) ?></td>
+                            <td><?= $escaper->escapeHtml((string)($link['http_status'] ?? '')) ?></td>
+                            <td><?= $escaper->escapeHtml((string)$link['detail']) ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        <?php endif; ?>
+
+        <?php if ($block->canSeeBodies()): ?>
+            <h2><?= $escaper->escapeHtml($row['direction'] === 'in' ? __('Body received') : __('Body sent')) ?></h2>
+            <?php $request = $block->formatBody($row['request_body'] ?? null); ?>
+            <?php if ($request === ''): ?>
+                <p><?= $escaper->escapeHtml(__('No body: nothing was sent.')) ?></p>
+            <?php else: ?>
+                <pre><?= $escaper->escapeHtml($request) ?></pre>
+            <?php endif; ?>
+            <h2><?= $escaper->escapeHtml($row['direction'] === 'in' ? __('Answer given') : __('Answer received')) ?></h2>
+            <?php $response = $block->formatBody($row['response_body'] ?? null); ?>
+            <?php if ($response === ''): ?>
+                <p><?= $escaper->escapeHtml(__('No answer body.')) ?></p>
+            <?php else: ?>
+                <pre><?= $escaper->escapeHtml($response) ?></pre>
+            <?php endif; ?>
+        <?php else: ?>
+            <div class="message message-notice notice">
+                <div><?= $escaper->escapeHtml(__('The bodies carry personal data and need the "See bodies" permission (Centraliza > Live traffic).')) ?></div>
+            </div>
+        <?php endif; ?>
+    <?php endif; ?>
+</div>

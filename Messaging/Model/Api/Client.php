@@ -93,6 +93,14 @@ class Client implements CentralizaClientInterface
      */
     private const MAX_RETRY_AFTER_BLOCK_SECONDS = 60;
 
+    /** Of the answer kept for the traffic page. */
+    private const LAST_RESPONSE_LENGTH = 262144;
+
+    /**
+     * @var array{status: int, body: string}|null
+     */
+    private ?array $lastResponse = null;
+
     /**
      * @param ClientFactory $clientFactory
      * @param Json $serializer
@@ -131,6 +139,7 @@ class Client implements CentralizaClientInterface
         ?int $websiteId = null,
         #[SensitiveParameter] ?string $apiKeyOverride = null
     ): array {
+        $this->lastResponse = null;
         $relativePath = ltrim($path, '/');
 
         $this->assertSameOrigin($relativePath, $websiteId);
@@ -224,6 +233,7 @@ class Client implements CentralizaClientInterface
         }
 
         $status = $response->getStatusCode();
+        $this->keepLastResponse($response, $status);
         $this->recordRateLimitSafely($response, $status, $apiKeyHash);
 
         if (in_array($status, self::REFUSED_STATUSES, true)) {
@@ -238,6 +248,35 @@ class Client implements CentralizaClientInterface
         $this->warnOnRepeatedWrite($method, $relativePath, $transfer['attempts']);
 
         return $this->unwrap($response);
+    }
+
+    /**
+     * The status and body of the last answer this client received, for the traffic page; null when the last request
+     * got no answer or was only simulated.
+     *
+     * @return array{status: int, body: string}|null
+     */
+    public function lastResponse(): ?array
+    {
+        return $this->lastResponse;
+    }
+
+    /**
+     * @param ResponseInterface $response
+     * @param int $status
+     * @return void
+     */
+    private function keepLastResponse(ResponseInterface $response, int $status): void
+    {
+        try {
+            // Read again by unwrap() and buildException(): the body stream seeks back to its start.
+            $this->lastResponse = [
+                'status' => $status,
+                'body' => substr((string) $response->getBody(), 0, self::LAST_RESPONSE_LENGTH),
+            ];
+        } catch (Throwable) {
+            $this->lastResponse = ['status' => $status, 'body' => ''];
+        }
     }
 
     /**
